@@ -1,0 +1,4418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AeroPaint: Sky & Sea Tag!</title>
+  <!-- Load Google Fonts for playful, crisp stylized UI -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS for responsive HUD overlays -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --sky-top: #7dd3fc;
+      --sky-mid: #bae6fd;
+      --sky-bot: #fef08a;
+    }
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Nunito', sans-serif;
+      background: linear-gradient(180deg, #60a5fa 0%, #bae6fd 65%, #fde68a 100%);
+    }
+    h1, h2, h3, .font-display {
+      font-family: 'Fredoka', sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* Paper-craft tactile card styling */
+    .paper-card {
+      background: rgba(255, 253, 247, 0.94);
+      border: 3px solid #1e293b;
+      box-shadow: 0 8px 0 #1e293b, 0 14px 24px rgba(15, 23, 42, 0.18);
+      border-radius: 24px;
+      backdrop-filter: blur(8px);
+    }
+    .paper-pill {
+      background: rgba(255, 253, 247, 0.92);
+      border: 2.5px solid #1e293b;
+      box-shadow: 0 4px 0 #1e293b;
+      border-radius: 9999px;
+    }
+    .btn-bouncy {
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease;
+      border: 3px solid #1e293b;
+      box-shadow: 0 5px 0 #1e293b;
+    }
+    .btn-bouncy:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 7px 0 #1e293b;
+    }
+    .btn-bouncy:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #1e293b;
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(-1deg); }
+      50% { transform: translateY(-7px) rotate(1deg); }
+    }
+    .animate-float {
+      animation: floatSlow 3.4s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="relative w-full h-full">
+
+  <!-- Main Interactive Flight Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Top HUD Overlay (Hidden on Title Screen) -->
+  <div id="hudOverlay" class="hidden pointer-events-none fixed inset-0 flex flex-col justify-between p-3 sm:p-5 z-10">
+    <!-- Top Bar -->
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <!-- Left: Player Balloons & Boost Meter -->
+      <div class="flex flex-col gap-2">
+        <div class="paper-pill px-4 py-2 flex items-center gap-3">
+          <span class="font-display font-bold text-slate-800 text-sm sm:text-base tracking-wide">BALLOONS</span>
+          <div id="hudBalloons" class="flex items-center gap-1.5">
+            <!-- Populated dynamically with SVG balloons -->
+          </div>
+        </div>
+
+        <!-- Boost & Powerup Status -->
+        <div class="flex items-center gap-2">
+          <div class="paper-pill px-3 py-1.5 flex items-center gap-2">
+            <span class="text-xs font-extrabold text-amber-600 uppercase tracking-wider">⚡ Boost</span>
+            <div class="w-24 sm:w-32 h-3 bg-slate-200 rounded-full overflow-hidden border border-slate-800">
+              <div id="hudBoostBar" class="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-75" style="width: 100%;"></div>
+            </div>
+          </div>
+          <!-- Active Powerup Pill Stack -->
+          <div id="hudPowerupContainer" class="flex flex-wrap items-center gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Center: Round / Wave & Rivals Left -->
+      <div class="paper-pill px-4 py-2 flex items-center gap-3 sm:gap-4 mx-auto sm:mx-0">
+        <div class="text-center">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Wave</div>
+          <div id="hudWave" class="font-display font-bold text-lg sm:text-xl text-sky-600 leading-none">1</div>
+        </div>
+        <div class="h-6 w-[2px] bg-slate-300 rounded-full"></div>
+        <div class="text-center">
+          <div id="hudRivalsLabel" class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Sky Flyers</div>
+          <div id="hudRivals" class="font-display font-bold text-lg sm:text-xl text-rose-500 leading-none">3</div>
+        </div>
+        <div class="h-6 w-[2px] bg-slate-300 rounded-full"></div>
+        <div class="text-center">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-600">Star Bank</div>
+          <div id="hudStars" class="font-display font-bold text-lg sm:text-xl text-amber-500 leading-none">0</div>
+        </div>
+      </div>
+
+      <!-- Right: Score, Combo & Controls -->
+      <div class="flex items-center gap-2 ml-auto sm:ml-0">
+        <div class="paper-pill px-4 py-2 text-right">
+          <div class="flex items-center justify-end gap-2">
+            <span id="hudCombo" class="hidden px-2 py-0.5 rounded-full bg-amber-300 border border-slate-800 text-xs font-extrabold text-slate-900">2x COMBO!</span>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Score</span>
+          </div>
+          <div id="hudScore" class="font-display font-bold text-lg sm:text-2xl text-slate-800 leading-none">0</div>
+        </div>
+
+        <!-- Steering Mode & Mute Buttons -->
+        <button id="btnSteerToggle" title="Switch Mouse / Keyboard Steering (Shortcut: M)" class="pointer-events-auto paper-pill px-3 py-2 text-slate-800 hover:bg-sky-100 active:translate-y-0.5 transition text-xs font-extrabold flex items-center gap-1.5 cursor-pointer">
+          <span id="steerModeIcon">🖱️</span>
+          <span id="steerModeLabel">Mouse Steer</span>
+          <span class="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-200 border border-slate-400 text-[10px] font-black text-slate-700">M</span>
+        </button>
+
+        <button id="btnMute" title="Toggle Sound" class="pointer-events-auto paper-pill p-2.5 text-slate-800 hover:bg-amber-50 active:translate-y-0.5 transition">
+          <svg id="iconSoundOn" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+          </svg>
+          <svg id="iconSoundOff" class="w-5 h-5 hidden text-rose-500" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Center Toast Banner for Wave Clears / Powerups -->
+    <div id="bannerToast" class="self-center transition-all duration-300 opacity-0 scale-90 flex flex-col items-center gap-1.5">
+      <div id="bannerMainText" class="paper-pill px-6 py-2.5 bg-amber-100 text-slate-900 font-display font-bold text-xl sm:text-2xl tracking-wide shadow-lg">
+        🎉 WAVE CLEARED!
+      </div>
+      <div id="bannerSubText" class="hidden paper-pill px-4 py-1 bg-emerald-200 text-slate-900 font-extrabold text-xs sm:text-sm tracking-wide shadow">
+        🏆 NEW GLIDER SKIN UNLOCKED!
+      </div>
+    </div>
+
+    <!-- Bottom Touch Controls (Visible on Touch / Small Screens) & Hint Bar -->
+    <div class="flex items-end justify-between w-full">
+      <!-- Virtual Joystick Zone for Mobile/Tablet -->
+      <div id="touchJoystickArea" class="pointer-events-auto sm:hidden w-32 h-32 rounded-full bg-white/30 border-2 border-dashed border-slate-700/50 relative flex items-center justify-center">
+        <div id="touchJoystickKnob" class="w-12 h-12 rounded-full bg-white border-2 border-slate-800 shadow-md"></div>
+      </div>
+
+      <!-- Desktop Subtle Control Pill -->
+      <div class="hidden sm:flex paper-pill px-4 py-1.5 text-xs font-bold text-slate-700 gap-4 mx-auto opacity-90">
+        <span id="hintSteerText">✈️ <b>Steer:</b> Mouse or A/D / Arrows (<b>M</b> to toggle)</span>
+        <span>🎨 <b>Paint Bubble:</b> Click or Space</span>
+        <span id="hintRollText">🌀 <b>Barrel Roll Boost:</b> Shift or Right-Click</span>
+      </div>
+
+      <!-- Mobile Action Buttons -->
+      <div class="pointer-events-auto sm:hidden flex flex-col gap-2.5">
+        <button id="btnTouchBoost" class="btn-bouncy w-16 h-16 rounded-full bg-amber-300 font-display font-bold text-xs text-slate-900 flex flex-col items-center justify-center shadow-lg">
+          <span class="text-lg">⚡</span>
+          <span>ROLL</span>
+        </button>
+        <button id="btnTouchFire" class="btn-bouncy w-20 h-20 rounded-full bg-rose-400 font-display font-bold text-sm text-white flex flex-col items-center justify-center shadow-lg">
+          <span class="text-2xl">🎨</span>
+          <span>SPLASH</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Persistent Bottom-Right Quests & Achievements Widget (Available on Menu & In-Game) -->
+  <div id="questWidgetWrapper" class="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-30 flex flex-col items-end pointer-events-none">
+    <!-- Expanded Quests & Achievements Card -->
+    <div id="questPanel" class="hidden pointer-events-auto paper-card w-72 sm:w-80 p-3.5 mb-2 text-left transition-all">
+      <div class="flex items-center justify-between mb-2">
+        <div class="flex gap-1.5">
+          <button type="button" data-qtab="quests" class="qtab-btn px-2.5 py-1 rounded-full border-2 border-slate-900 bg-slate-900 text-white text-[11px] font-extrabold cursor-pointer">
+            📜 Quests
+          </button>
+          <button type="button" data-qtab="achievements" class="qtab-btn px-2.5 py-1 rounded-full border-2 border-slate-800 bg-white text-slate-800 text-[11px] font-extrabold cursor-pointer">
+            🏆 Achievements
+          </button>
+        </div>
+        <button id="btnCloseQuestPanel" type="button" class="w-6 h-6 rounded-full bg-slate-200 border border-slate-800 text-xs font-extrabold text-slate-800 hover:bg-rose-200 cursor-pointer flex items-center justify-center">
+          ✕
+        </button>
+      </div>
+
+      <div id="questListContainer" class="flex flex-col gap-2 max-h-56 overflow-y-auto pr-0.5">
+        <!-- Populated dynamically with active Quests or Achievements -->
+      </div>
+    </div>
+
+    <!-- Compact Corner Pill Toggle Button -->
+    <button id="btnToggleQuests" type="button" class="pointer-events-auto btn-bouncy px-3.5 py-2 rounded-full bg-amber-300 font-display font-bold text-xs sm:text-sm text-slate-900 flex items-center gap-2 cursor-pointer">
+      <span>🏆</span>
+      <span>Quests & Medals</span>
+      <span id="questClaimBadge" class="hidden px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold border border-slate-900 animate-bounce">
+        1!
+      </span>
+    </button>
+  </div>
+
+  <!-- Start Screen & Star Shop Modal -->
+  <div id="startScreen" class="fixed inset-0 z-20 flex items-center justify-center p-3 sm:p-4 bg-sky-900/25 backdrop-blur-[2px] overflow-y-auto">
+    <div class="paper-card max-w-2xl w-full p-4 sm:p-6 text-center my-auto">
+      <!-- Top Header & Star Wallet -->
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-200 border-2 border-slate-800 text-[11px] font-extrabold uppercase tracking-wider text-slate-800">
+          🎈 Friendly Paint Tag
+        </div>
+        <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-yellow-300 border-2 border-slate-800 text-xs sm:text-sm font-display font-bold text-slate-900 shadow-sm">
+          <span>⭐ Star Wallet:</span>
+          <span id="menuStarWallet" class="text-amber-800">0</span>
+        </div>
+      </div>
+
+      <h1 class="font-display font-bold text-3xl sm:text-4xl text-slate-900 tracking-tight mb-1">
+        AeroPaint: <span id="titleAccent" class="text-sky-500">Sky & Sea Tag!</span>
+      </h1>
+      <!-- Game Mode Switcher: Endless Waves vs Levels Campaign vs Adventure -->
+      <div class="grid grid-cols-3 gap-2 mb-2 max-w-lg mx-auto">
+        <button id="btnGameModeEndless" type="button" class="btn-bouncy py-1.5 px-2 rounded-2xl bg-amber-300 font-display font-bold text-xs sm:text-sm text-slate-900 flex items-center justify-center gap-1 cursor-pointer">
+          <span>♾️</span>
+          <span>Endless</span>
+        </button>
+        <button id="btnGameModeLevels" type="button" class="btn-bouncy py-1.5 px-2 rounded-2xl bg-white font-display font-bold text-xs sm:text-sm text-slate-700 flex items-center justify-center gap-1 cursor-pointer">
+          <span>🏆</span>
+          <span>Levels</span>
+        </button>
+        <button id="btnGameModeAdventure" type="button" class="btn-bouncy py-1.5 px-2 rounded-2xl bg-white font-display font-bold text-xs sm:text-sm text-slate-700 flex items-center justify-center gap-1 cursor-pointer">
+          <span>🧭</span>
+          <span>Adventure</span>
+        </button>
+      </div>
+
+      <!-- Level Selector Strip (Shown when Levels mode is active) -->
+      <div id="levelSelectBar" class="hidden mb-2.5 max-w-lg mx-auto bg-white/90 border-2 border-slate-800 rounded-2xl p-2">
+        <div class="flex items-center justify-between text-[11px] font-extrabold text-slate-700 mb-1.5 px-1">
+          <span id="levelInfoLabel">Stage 1: Breezy Patrol (Tag 3 Rivals)</span>
+          <span id="levelRewardLabel" class="text-amber-700">Reward: +3 ⭐</span>
+        </div>
+        <div id="levelButtonsGrid" class="grid grid-cols-4 sm:grid-cols-8 gap-1">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Craft Mode Switcher: Airplane vs Ship vs Land Tank -->
+      <div class="grid grid-cols-3 gap-2 mb-3.5 max-w-lg mx-auto">
+        <button id="btnModeAir" type="button" class="btn-bouncy py-2 px-2.5 rounded-2xl bg-sky-300 font-display font-bold text-xs sm:text-sm text-slate-900 flex items-center justify-center gap-1.5 cursor-pointer">
+          <span>✈️</span>
+          <span>Sky Planes</span>
+        </button>
+        <button id="btnModeSea" type="button" class="btn-bouncy py-2 px-2.5 rounded-2xl bg-white font-display font-bold text-xs sm:text-sm text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer">
+          <span>⛵</span>
+          <span>Sea Ships</span>
+        </button>
+        <button id="btnModeLand" type="button" class="btn-bouncy py-2 px-2.5 rounded-2xl bg-white font-display font-bold text-xs sm:text-sm text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer">
+          <span>🚜</span>
+          <span>Land Tanks</span>
+        </button>
+      </div>
+
+      <!-- Shop Navigation Tabs -->
+      <div class="flex flex-wrap justify-center gap-1.5 sm:gap-2 mb-3">
+        <button data-tab="designs" class="shop-tab-btn px-3 py-1.5 rounded-full border-2 border-slate-900 bg-slate-900 text-white text-xs font-extrabold cursor-pointer">
+          🛠️ Craft Designs
+        </button>
+        <button data-tab="themes" class="shop-tab-btn px-3 py-1.5 rounded-full border-2 border-slate-800 bg-white text-slate-800 text-xs font-extrabold cursor-pointer">
+          🎭 Art Themes
+        </button>
+        <button data-tab="maps" class="shop-tab-btn px-3 py-1.5 rounded-full border-2 border-slate-800 bg-white text-slate-800 text-xs font-extrabold cursor-pointer">
+          🗺️ Maps
+        </button>
+        <button data-tab="balloons" class="shop-tab-btn px-3 py-1.5 rounded-full border-2 border-slate-800 bg-white text-slate-800 text-xs font-extrabold cursor-pointer">
+          🎈 Balloon Skins
+        </button>
+        <button data-tab="colors" class="shop-tab-btn px-3 py-1.5 rounded-full border-2 border-slate-800 bg-white text-slate-800 text-xs font-extrabold cursor-pointer">
+          🎨 Paint Colors
+        </button>
+        <button data-tab="specials" class="shop-tab-btn px-3 py-1.5 rounded-full border-2 border-slate-800 bg-white text-slate-800 text-xs font-extrabold cursor-pointer">
+          ⚡ Special Powerups
+        </button>
+      </div>
+
+      <!-- Dynamic Star Shop Panel -->
+      <div class="bg-amber-50/90 border-2 border-slate-800 rounded-2xl p-3 mb-4 text-left">
+        <div id="shopTabContent" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <!-- Populated dynamically based on active tab & craft mode -->
+        </div>
+        <div id="shopSelectionBanner" class="mt-2.5 pt-2 border-t border-slate-300 flex items-center justify-between gap-2 text-xs font-bold text-slate-700">
+          <span id="shopStatusText">Select an item to equip or unlock with ⭐ Stars!</span>
+          <span id="equippedSpecialBadge" class="px-2 py-0.5 rounded-full bg-purple-200 border border-slate-700 text-[11px] font-extrabold text-slate-900">
+            Boost: None
+          </span>
+        </div>
+      </div>
+
+      <button id="btnStartGame" class="btn-bouncy w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 font-display font-bold text-xl sm:text-2xl text-slate-900 tracking-wide cursor-pointer">
+        🚀 LAUNCH INTO ACTION!
+      </button>
+    </div>
+  </div>
+
+  <!-- Round Summary / Parachute Landing Modal -->
+  <div id="gameOverScreen" class="hidden fixed inset-0 z-20 flex items-center justify-center p-4 bg-slate-900/30 backdrop-blur-[3px] overflow-y-auto">
+    <div class="paper-card max-w-lg w-full p-5 sm:p-7 text-center my-auto">
+      <div id="gameOverEmoji" class="text-4xl mb-1">🪂🌈</div>
+      <h2 id="gameOverTitle" class="font-display font-bold text-2xl sm:text-3xl text-slate-900 mb-1">
+        Safe Parasol Landing!
+      </h2>
+      <p class="text-slate-600 font-semibold text-xs sm:text-sm mb-4">
+        All your party balloons popped! Your collected ⭐ Stars have been added to your Star Wallet:
+      </p>
+
+      <!-- Stats Grid -->
+      <div class="grid grid-cols-4 gap-1.5 bg-amber-50 border-2 border-slate-800 rounded-2xl p-3 mb-4">
+        <div>
+          <div class="text-[10px] font-extrabold uppercase text-slate-500">Score</div>
+          <div id="finalScore" class="font-display font-bold text-lg sm:text-xl text-slate-900">0</div>
+        </div>
+        <div class="border-l border-slate-300">
+          <div class="text-[10px] font-extrabold uppercase text-slate-500">Tags</div>
+          <div id="finalTags" class="font-display font-bold text-lg sm:text-xl text-sky-600">0</div>
+        </div>
+        <div class="border-l border-slate-300">
+          <div class="text-[10px] font-extrabold uppercase text-slate-500">Stars Earned</div>
+          <div id="finalStars" class="font-display font-bold text-lg sm:text-xl text-amber-500">+0 ⭐</div>
+        </div>
+        <div class="border-l border-slate-300">
+          <div class="text-[10px] font-extrabold uppercase text-slate-500">Star Bank</div>
+          <div id="finalStarWallet" class="font-display font-bold text-lg sm:text-xl text-emerald-600">0 ⭐</div>
+        </div>
+      </div>
+
+      <!-- Medals Earned Section -->
+      <div class="mb-4 text-left">
+        <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5 px-1">🏅 Voyage Medals Earned</div>
+        <div id="finalMedals" class="flex flex-wrap gap-1.5">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <div class="flex gap-2.5">
+        <button id="btnChangeGlider" class="btn-bouncy flex-1 py-3 rounded-2xl bg-amber-300 font-display font-bold text-base sm:text-lg text-slate-900 cursor-pointer">
+          ⭐ STAR SHOP
+        </button>
+        <button id="btnRestartGame" class="btn-bouncy flex-[2] py-3 rounded-2xl bg-gradient-to-r from-sky-400 to-indigo-400 font-display font-bold text-lg sm:text-xl text-white tracking-wide cursor-pointer">
+          🔄 PLAY AGAIN!
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * AEROPAINT: SKY TAG! — Complete Stylized Aerial Paint-Tag Game
+     * ============================================================================
+     * Architecture:
+     * 1. SoundFX Engine: Pure Web Audio API procedural synthesizer (pops, wind
+     *    whooshes, marimba combo chimes, powerup arpeggios, parachute flutter).
+     * 2. Progression & Hangar System: LocalStorage persistence for unlocked
+     *    origami glider frames, lifetime stats, and flight medals.
+     * 3. Canvas World & Camera: 2400x2400 soft-bounded sky arena with parallax
+     *    clouds, floating low-poly origami islands, and golden wind rings.
+     * 4. Entities: Player Glider, AI Rival Planes (each carrying 3 balloons),
+     *    Paint Bubbles (Normal, Mega), Paint Splatters, Confetti, Parachutes,
+     *    7 Powerup Types, and Collectible Origami Sky Stars.
+     * ============================================================================
+     */
+
+    // --- 1. PROCEDURAL WEB AUDIO SYNTHESIZER ---
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+
+      playLaunch(isRainbow = false, isMega = false) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = isMega ? 'triangle' : (isRainbow ? 'triangle' : 'sine');
+        const baseFreq = isMega ? 180 : (isRainbow ? 420 : 310);
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * (isMega ? 1.5 : 1.9), now + 0.12);
+
+        gain.gain.setValueAtTime(isMega ? 0.18 : 0.13, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.14);
+      }
+
+      playBalloonPop(combo = 1) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        const pitch = Math.min(900, 380 + combo * 55);
+        osc.frequency.setValueAtTime(pitch, now);
+        osc.frequency.exponentialRampToValueAtTime(pitch * 1.65, now + 0.09);
+
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.11);
+      }
+
+      playShieldDeflect() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(620, now);
+        osc.frequency.exponentialRampToValueAtTime(980, now + 0.16);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      }
+
+      playParachuteTag() {
+        if (this.muted || !this.ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+        notes.forEach((freq, idx) => {
+          const now = this.ctx.currentTime + idx * 0.065;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        });
+      }
+
+      playStarCollect() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now);
+        osc.frequency.setValueAtTime(1318.5, now + 0.05);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.16);
+      }
+
+      playWindWhoosh() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(540, now + 0.22);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.24);
+      }
+
+      playPowerup() {
+        if (this.muted || !this.ctx) return;
+        const notes = [440, 554.37, 659.25, 880];
+        notes.forEach((freq, idx) => {
+          const now = this.ctx.currentTime + idx * 0.05;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.18);
+        });
+      }
+    }
+
+    const sfx = new SoundFX();
+
+    // --- 2. POWERUP CATALOG, STAR SHOP ITEMS & PERSISTENCE ---
+    const POWERUP_TYPES = [
+      {
+        id: 'triple',
+        name: 'Triple Splash',
+        short: '3x Splash',
+        icon: '🎨',
+        color: '#a855f7',
+        badgeBg: 'bg-purple-200',
+        duration: 9.0,
+        weight: 22
+      },
+      {
+        id: 'rainbow',
+        name: 'Rainbow Rapid',
+        short: 'Rainbow',
+        icon: '🌈',
+        color: '#f59e0b',
+        badgeBg: 'bg-amber-200',
+        duration: 8.5,
+        weight: 20
+      },
+      {
+        id: 'mega',
+        name: 'Mega Bubble',
+        short: 'Mega Pop',
+        icon: '🫧',
+        color: '#ec4899',
+        badgeBg: 'bg-pink-200',
+        duration: 8.0,
+        weight: 18
+      },
+      {
+        id: 'shield',
+        name: 'Bubble Shield',
+        short: 'Shield',
+        icon: '🛡️',
+        color: '#06b6d4',
+        badgeBg: 'bg-cyan-200',
+        duration: 14.0,
+        weight: 16
+      },
+      {
+        id: 'magnet',
+        name: 'Sky Magnet',
+        short: 'Magnet',
+        icon: '🧲',
+        color: '#ef4444',
+        badgeBg: 'bg-rose-200',
+        duration: 11.0,
+        weight: 15
+      },
+      {
+        id: 'turbo',
+        name: 'Turbo Feather',
+        short: 'Turbo Trail',
+        icon: '🪶',
+        color: '#eab308',
+        badgeBg: 'bg-yellow-200',
+        duration: 7.5,
+        weight: 14
+      },
+      {
+        id: 'heal',
+        name: 'Balloon Patch',
+        short: '+1 Balloon',
+        icon: '🎈',
+        color: '#10b981',
+        badgeBg: 'bg-emerald-200',
+        duration: 0, // Instant effect
+        weight: 12
+      }
+    ];
+
+    // Purchasable Designs for both Airplane and Ship modes
+    const CRAFT_DESIGNS = {
+      air: [
+        { id: 'crane', name: 'Classic Crane', icon: '✈️', cost: 0, speed: 275, balloons: 3, desc: 'Balanced Origami Dart (3 Balloons)' },
+        { id: 'swift', name: 'Swift Dart', icon: '🪁', cost: 8, speed: 305, balloons: 2, desc: 'Ultra-fast needle dart (2 Balloons)' },
+        { id: 'phoenix', name: 'Sunset Phoenix', icon: '🔥', cost: 14, speed: 285, balloons: 3, desc: 'Swept Twin-Fin Glider (3 Balloons)' },
+        { id: 'dragonfly', name: 'Mint Dragonfly', icon: '🦋', cost: 22, speed: 250, balloons: 4, desc: 'Quad-Wing Aero Flyer (4 Balloons)' },
+        { id: 'starfighter', name: 'Royal Starjet', icon: '⭐', cost: 32, speed: 270, balloons: 4, desc: 'Forward-Wing Delta Jet (4 Balloons)' },
+        { id: 'solar_glider', name: 'Solar Wing', icon: '☀️', cost: 38, speed: 295, balloons: 4, desc: 'Wide golden solar-sail glider (4 Balloons)' },
+        { id: 'skyship', name: 'Cloud Zeppelin', icon: '🎈', cost: 45, speed: 215, balloons: 5, desc: 'Heavy Balloon Cruiser (5 Balloons)' },
+        { id: 'falcon', name: 'Comet Falcon', icon: '🦅', cost: 54, speed: 320, balloons: 3, desc: 'Supersonic Origami Falcon (3 Balloons)' },
+        { id: 'sky_whale', name: 'Cloud Whale', icon: '🐋', cost: 60, speed: 205, balloons: 6, desc: 'Gentle giant sky whale cruiser (6 Balloons)' },
+        { id: 'mothership', name: 'Sky Fortress', icon: '🛸', cost: 65, speed: 195, balloons: 6, desc: 'Six-Balloon Floating Ark (6 Balloons)' }
+      ],
+      sea: [
+        { id: 'sloop', name: 'Paper Sloop', icon: '⛵', cost: 0, speed: 255, balloons: 3, desc: 'Fast & nimble (3 Balloons)' },
+        { id: 'hydrofoil', name: 'Wave Hydrofoil', icon: '🌊', cost: 10, speed: 280, balloons: 2, desc: 'Ultra-fast racer (2 Balloons)' },
+        { id: 'catamaran', name: 'Twin Catamaran', icon: '🚤', cost: 18, speed: 230, balloons: 4, desc: 'Steady cruiser (4 Balloons)' },
+        { id: 'trimaran', name: 'Storm Trimaran', icon: '🔱', cost: 28, speed: 250, balloons: 4, desc: 'Triple-hull flyer (4 Balloons)' },
+        { id: 'nautilus', name: 'Nautilus Sub', icon: '🐚', cost: 34, speed: 265, balloons: 4, desc: 'Sleek brass-fin skimmer sub (4 Balloons)' },
+        { id: 'galleon', name: 'Star Galleon', icon: '🚢', cost: 38, speed: 190, balloons: 5, desc: 'Heavy flagship (5 Balloons)' },
+        { id: 'ironclad', name: 'Origami Dreadnought', icon: '⚓', cost: 48, speed: 165, balloons: 6, desc: 'Fortress hull (6 Balloons)' },
+        { id: 'speedboat', name: 'Jet Skimmer', icon: '🐬', cost: 56, speed: 300, balloons: 3, desc: 'Turbo dolphin skimmer (3 Balloons)' },
+        { id: 'dragon_junk', name: 'Dragon Junk', icon: '🐉', cost: 62, speed: 215, balloons: 6, desc: 'Ribbed-sail festival ship (6 Balloons)' },
+        { id: 'carrier', name: 'Balloon Carrier', icon: '🛳️', cost: 68, speed: 155, balloons: 7, desc: 'Colossal 7-balloon flagship (7 Balloons)' }
+      ],
+      land: [
+        { id: 'scout', name: 'Cardboard Scout', icon: '🚜', cost: 0, speed: 245, balloons: 3, desc: 'Agile paper tankette (3 Balloons)' },
+        { id: 'buggy', name: 'Dune Dasher', icon: '🏎️', cost: 10, speed: 285, balloons: 2, desc: 'High-speed paint buggy (2 Balloons)' },
+        { id: 'twin_turret', name: 'Twin-Barrel Hopper', icon: '🛡️', cost: 18, speed: 225, balloons: 4, desc: 'Sturdy meadow cruiser (4 Balloons)' },
+        { id: 'hovertank', name: 'Origami Hovertank', icon: '🛸', cost: 28, speed: 255, balloons: 4, desc: 'Smooth-gliding hover hull (4 Balloons)' },
+        { id: 'drill_mole', name: 'Cone Drill Rig', icon: '🍦', cost: 34, speed: 270, balloons: 4, desc: 'Pointed origami nose-cone rig (4 Balloons)' },
+        { id: 'mammoth', name: 'Boxfort Mammoth', icon: '🏰', cost: 38, speed: 185, balloons: 5, desc: 'Heavy fortress crawler (5 Balloons)' },
+        { id: 'goliath', name: 'Mega Paper Titan', icon: '👑', cost: 48, speed: 160, balloons: 6, desc: 'Colossal 6-balloon tank (6 Balloons)' },
+        { id: 'interceptor', name: 'Turbo Half-Track', icon: '⚡', cost: 56, speed: 305, balloons: 3, desc: 'Lightning-fast meadow racer (3 Balloons)' },
+        { id: 'solar_spider', name: 'Octo-Walker', icon: '🦀', cost: 62, speed: 235, balloons: 6, desc: 'Multi-legged origami crawler (6 Balloons)' },
+        { id: 'behemoth', name: 'Prism Behemoth', icon: '💎', cost: 68, speed: 150, balloons: 7, desc: 'Unstoppable 7-balloon juggernaut (7 Balloons)' }
+      ]
+    };
+
+    // Purchasable Paint Colors
+    const PAINT_COLORS = [
+      { id: 'coral', name: 'Coral Pink', hex: '#ff4d6d', cost: 0 },
+      { id: 'cerulean', name: 'Ocean Blue', hex: '#0ea5e9', cost: 0 },
+      { id: 'emerald', name: 'Mint Leaf', hex: '#10b981', cost: 6 },
+      { id: 'marigold', name: 'Sun Gold', hex: '#f59e0b', cost: 10 },
+      { id: 'violet', name: 'Grape Fizz', hex: '#a855f7', cost: 14 },
+      { id: 'magenta', name: 'Berry Pop', hex: '#ec4899', cost: 18 },
+      { id: 'teal', name: 'Lagoon Aqua', hex: '#14b8a6', cost: 22 },
+      { id: 'tangerine', name: 'Sunset Orange', hex: '#f97316', cost: 24 },
+      { id: 'lime', name: 'Electric Lime', hex: '#84cc16', cost: 26 },
+      { id: 'indigo', name: 'Cobalt Night', hex: '#6366f1', cost: 28 },
+      { id: 'crimson', name: 'Ruby Splash', hex: '#e11d48', cost: 32 },
+      { id: 'rainbow', name: 'Prismatic', hex: '#f43f5e', cost: 36, isRainbow: true }
+    ];
+
+    // Purchasable Balloon Skins
+    const BALLOON_SKINS = [
+      { id: 'round', name: 'Classic Round', icon: '🎈', cost: 0, desc: 'Cheerful glossy party balloons!' },
+      { id: 'heart', name: 'Sweet Heart', icon: '💖', cost: 6, desc: 'Heart-shaped Valentine balloons!' },
+      { id: 'star', name: 'Starburst', icon: '⭐', cost: 12, desc: 'Five-pointed golden star balloons!' },
+      { id: 'cloud', name: 'Fluffy Cloud', icon: '☁️', cost: 16, desc: 'Puffy cumulus sky balloons!' },
+      { id: 'moon', name: 'Crescent Moon', icon: '🌙', cost: 19, desc: 'Dreamy crescent moon balloons!' },
+      { id: 'kitty', name: 'Cat Ears', icon: '🐱', cost: 22, desc: 'Playful kitty-eared party balloons!' },
+      { id: 'diamond', name: 'Prism Gem', icon: '💎', cost: 26, desc: 'Faceted crystal gem balloons!' },
+      { id: 'crown', name: 'Royal Crown', icon: '👑', cost: 30, desc: 'Regal three-point crown balloons!' },
+      { id: 'butterfly', name: 'Flutter Wings', icon: '🦋', cost: 35, desc: 'Delicate butterfly-wing balloons!' },
+      { id: 'rocket', name: 'Mini Rocket', icon: '🚀', cost: 40, desc: 'Finned toy rocket balloons!' }
+    ];
+
+    // Artistic Visual Themes (Transforms how all crafts & balloons are rendered!)
+    const ART_THEMES = [
+      {
+        id: 'origami',
+        name: 'Origami Paper',
+        icon: '📄',
+        cost: 0,
+        desc: 'Crisp ink outlines, paper-fold creases, and sunny highlights.'
+      },
+      {
+        id: 'plush',
+        name: 'Stitched Plush',
+        icon: '🧵',
+        cost: 8,
+        desc: 'Cozy quilted fabric textures with dashed embroidery stitching!'
+      },
+      {
+        id: 'neon',
+        name: 'Neon Holo-Grid',
+        icon: '⚡',
+        cost: 15,
+        desc: 'Glowing cyan & magenta laser outlines with translucent holo fills!'
+      },
+      {
+        id: 'pixel',
+        name: '8-Bit Retro',
+        icon: '👾',
+        cost: 22,
+        desc: 'Chunky blocky retro arcade silhouettes & pixel-art balloons!'
+      },
+      {
+        id: 'watercolor',
+        name: 'Watercolor Wash',
+        icon: '🎨',
+        cost: 26,
+        desc: 'Soft translucent pastel washes with delicate sketchbook lines.'
+      },
+      {
+        id: 'blueprint',
+        name: 'Aero Blueprint',
+        icon: '📐',
+        cost: 30,
+        desc: 'Architectural cyan technical outlines & crisp white drafting lines!'
+      },
+      {
+        id: 'gold_foil',
+        name: 'Royal Gold Foil',
+        icon: '✨',
+        cost: 35,
+        desc: 'Shimmering golden trim and warm metallic luxury highlights!'
+      },
+      {
+        id: 'candy_pop',
+        name: 'Candy Pop Gloss',
+        icon: '🍬',
+        cost: 40,
+        desc: 'Glossy sugar-coated outlines with bright bubblegum reflections!'
+      }
+    ];
+
+    // Progressive Campaign Levels
+    const CAMPAIGN_LEVELS = [
+      { id: 1, name: 'Breezy Patrol', rivals: 3, reward: 3, desc: 'Tag 3 friendly flyers to clear Stage 1!' },
+      { id: 2, name: 'Twin Squadron', rivals: 4, reward: 4, desc: 'Tag 4 agile rivals in open skies!' },
+      { id: 3, name: 'Balloon Brigade', rivals: 5, reward: 5, desc: 'Outmaneuver a 5-craft patrol squad!' },
+      { id: 4, name: 'Wind Tunnel Ace', rivals: 6, reward: 6, desc: 'Use boost rings to tag 6 swift rivals!' },
+      { id: 5, name: 'Prism Fleet', rivals: 7, reward: 7, desc: 'Defeat a 7-craft colorful armada!' },
+      { id: 6, name: 'Cloud Armada', rivals: 8, reward: 9, desc: 'Tag all 8 multi-balloon cruisers!' },
+      { id: 7, name: 'Grand Prix', rivals: 9, reward: 11, desc: 'High-speed tag showdown vs 9 aces!' },
+      { id: 8, name: 'Sky & Sea Crown', rivals: 10, reward: 15, desc: 'Ultimate championship vs 10 masters!' }
+    ];
+
+    // Purchasable Special Starting Powerups
+    const SPECIAL_POWERUPS = [
+      { id: 'shield', name: 'Start Shield', icon: '🛡️', cost: 12, desc: 'Launch every match with an active Bubble Shield!' },
+      { id: 'triple', name: 'Start Triple', icon: '🎨', cost: 16, desc: 'Begin every round firing 3-way paint bubbles!' },
+      { id: 'magnet', name: 'Start Magnet', icon: '🧲', cost: 20, desc: 'Start with a Star & Powerup Magnet active!' },
+      { id: 'extra_balloon', name: '+1 Max Balloon', icon: '🎈', cost: 28, desc: 'Adds +1 extra party balloon to any craft!' }
+    ];
+
+    // Unlockable Maps / Arenas
+    const ARENA_MAPS = [
+      {
+        id: 'classic',
+        name: 'Breezy Horizon',
+        icon: '🌤️',
+        cost: 0,
+        desc: 'Sunlit skies, turquoise seas, and daisy meadows.',
+        palettes: {
+          air: ['#38bdf8', '#bae6fd', '#fef9c3'],
+          sea: ['#0284c7', '#38bdf8', '#99f6e4'],
+          land: ['#86efac', '#bbf7d0', '#fef08a']
+        }
+      },
+      {
+        id: 'sunset_canyon',
+        name: 'Sunset Canyon',
+        icon: '🌅',
+        cost: 10,
+        desc: 'Golden-hour coral skies, amber tides, and warm mesas.',
+        palettes: {
+          air: ['#f97316', '#fdba74', '#fef08a'],
+          sea: ['#ea580c', '#fb923c', '#fde68a'],
+          land: ['#fcd34d', '#fdba74', '#fecaca']
+        }
+      },
+      {
+        id: 'sakura_valley',
+        name: 'Sakura Blossom',
+        icon: '🌸',
+        cost: 16,
+        desc: 'Pastel cherry blossom skies and pink lagoon springs.',
+        palettes: {
+          air: ['#f472b6', '#fbcfe8', '#fef3c7'],
+          sea: ['#ec4899', '#f9a8d4', '#cffafe'],
+          land: ['#fbcfe8', '#fce7f3', '#dcfce7']
+        }
+      },
+      {
+        id: 'emerald_jungle',
+        name: 'Emerald Jungle',
+        icon: '🌴',
+        cost: 20,
+        desc: 'Lush canopy mists, tropical reefs, and fern glades.',
+        palettes: {
+          air: ['#10b981', '#a7f3d0', '#fef9c3'],
+          sea: ['#0d9488', '#2dd4bf', '#fde68a'],
+          land: ['#4ade80', '#86efac', '#bef264']
+        }
+      },
+      {
+        id: 'candy_cloud',
+        name: 'Candy Cloud',
+        icon: '🍭',
+        cost: 24,
+        desc: 'Cotton-candy clouds, bubblegum waves, and frosting hills.',
+        palettes: {
+          air: ['#c084fc', '#f5d0fe', '#bae6fd'],
+          sea: ['#a855f7', '#e879f9', '#a5f3fc'],
+          land: ['#f5d0fe', '#ddd6fe', '#fef9c3']
+        }
+      },
+      {
+        id: 'glacier_frost',
+        name: 'Glacier Frost',
+        icon: '❄️',
+        cost: 28,
+        desc: 'Crisp arctic skies, icy fjords, and snowy tundra.',
+        palettes: {
+          air: ['#0284c7', '#e0f2fe', '#ffffff'],
+          sea: ['#0369a1', '#7dd3fc', '#f0f9ff'],
+          land: ['#bae6fd', '#e0f2fe', '#ffffff']
+        }
+      },
+      {
+        id: 'golden_desert',
+        name: 'Golden Oasis',
+        icon: '🏜️',
+        cost: 31,
+        desc: 'Warm sunlit dunes,mirage lakes, and sandstone flats.',
+        palettes: {
+          air: ['#eab308', '#fef08a', '#ffedd5'],
+          sea: ['#0891b2', '#67e8f9', '#fef08a'],
+          land: ['#fde047', '#fed7aa', '#fef3c7']
+        }
+      },
+      {
+        id: 'aurora_night',
+        name: 'Starlight Aurora',
+        icon: '🌌',
+        cost: 34,
+        desc: 'Twinkling twilight skies with glowing emerald & violet auroras.',
+        palettes: {
+          air: ['#1e1b4b', '#312e81', '#0d9488'],
+          sea: ['#0f172a', '#1e3a8a', '#059669'],
+          land: ['#1e293b', '#065f46', '#34d399']
+        }
+      },
+      {
+        id: 'volcanic_caldera',
+        name: 'Prism Caldera',
+        icon: '🌋',
+        cost: 40,
+        desc: 'Glowing ruby clouds, warm thermal springs, and ember plains.',
+        palettes: {
+          air: ['#be123c', '#fda4af', '#fef08a'],
+          sea: ['#9f1239', '#fb7185', '#fde047'],
+          land: ['#fca5a5', '#fdba74', '#fef08a']
+        }
+      }
+    ];
+
+    // Rotating Quests Pool
+    const QUEST_TEMPLATES = [
+      { type: 'balloons', target: 8, reward: 4, label: 'Pop 8 rival balloons' },
+      { type: 'tags', target: 3, reward: 5, label: 'Fully tag 3 rivals' },
+      { type: 'powerups', target: 4, reward: 4, label: 'Grab 4 powerup orbs' },
+      { type: 'rings', target: 4, reward: 4, label: 'Pass through 4 boost rings' },
+      { type: 'dodges', target: 3, reward: 5, label: 'Roll/Dash dodge 3 bubbles' },
+      { type: 'score', target: 2500, reward: 6, label: 'Earn 2,500 points' }
+    ];
+
+    // Lifetime Achievements List
+    const ACHIEVEMENTS_LIST = [
+      { id: 'first_tag', name: 'First Tag!', desc: 'Tag your very first rival', stat: 'totalTags', goal: 1, reward: 5, icon: '🎯' },
+      { id: 'balloon_popper', name: 'Party Confetti', desc: 'Pop 30 balloons total', stat: 'totalBalloonsPopped', goal: 30, reward: 8, icon: '🎈' },
+      { id: 'ace_tagger', name: 'Squadron Legend', desc: 'Tag 20 rivals total', stat: 'totalTags', goal: 20, reward: 12, icon: '🏅' },
+      { id: 'power_collector', name: 'Powerup Fanatic', desc: 'Collect 25 powerup orbs', stat: 'totalPowerups', goal: 25, reward: 10, icon: '⚡' },
+      { id: 'ring_master', name: 'Ring Navigator', desc: 'Fly/sail through 20 boost rings', stat: 'totalBoostRings', goal: 20, reward: 10, icon: '🌀' },
+      { id: 'untouchable', name: 'Untouchable Ace', desc: 'Dodge 25 incoming bubbles', stat: 'totalDodges', goal: 25, reward: 14, icon: '💨' },
+      { id: 'balloon_tycoon', name: 'Balloon Tycoon', desc: 'Pop 100 balloons total', stat: 'totalBalloonsPopped', goal: 100, reward: 18, icon: '🎉' },
+      { id: 'grandmaster', name: 'Origami Grandmaster', desc: 'Tag 60 rivals across any mode', stat: 'totalTags', goal: 60, reward: 22, icon: '🦅' },
+      { id: 'high_scorer', name: 'Grand Champion', desc: 'Reach 15,000 best score', stat: 'bestScore', goal: 15000, reward: 20, icon: '👑' },
+      { id: 'hall_of_fame', name: 'Hall of Fame', desc: 'Reach 40,000 best score', stat: 'bestScore', goal: 40000, reward: 30, icon: '🏆' }
+    ];
+
+    const STORAGE_KEY = 'aeropaint_sky_sea_save_v1';
+    const LEGACY_KEYS = ['aeropaint_sky_tag_save_v2', 'aeropaint_sky_tag_save_v1'];
+
+    let saveProgress = {
+      stars: 0,
+      bestScore: 0,
+      totalTags: 0,
+      totalPowerups: 0,
+      totalBalloonsPopped: 0,
+      totalBoostRings: 0,
+      totalDodges: 0,
+      unlockedAirDesigns: ['crane'],
+      selectedAirDesign: 'crane',
+      unlockedSeaDesigns: ['sloop'],
+      selectedSeaDesign: 'sloop',
+      unlockedLandDesigns: ['scout'],
+      selectedLandDesign: 'scout',
+      unlockedThemes: ['origami'],
+      selectedTheme: 'origami',
+      unlockedMaps: ['classic'],
+      selectedMap: 'classic',
+      unlockedBalloonSkins: ['round'],
+      selectedBalloonSkin: 'round',
+      unlockedColors: ['coral', 'cerulean'],
+      selectedColor: 'coral',
+      unlockedSpecials: [],
+      equippedSpecial: null,
+      gameMode: 'endless', // 'endless', 'levels', 'adventure'
+      unlockedLevel: 1,
+      selectedLevel: 1,
+      completedLevels: [],
+      adventureStage: 1,
+      activeQuests: [],
+      claimedAchievements: [],
+      questPanelOpen: false,
+      activeQuestTab: 'quests',
+      mouseSteer: true,
+      activeSession: null
+    };
+
+    function createQuestFromTemplate(tpl, idx) {
+      return {
+        id: `q_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+        type: tpl.type,
+        target: tpl.target,
+        reward: tpl.reward,
+        label: tpl.label,
+        progress: 0
+      };
+    }
+
+    function readCookieBackup() {
+      try {
+        const match = document.cookie.split('; ').find(row => row.startsWith(STORAGE_KEY + '='));
+        if (match) {
+          return decodeURIComponent(match.split('=')[1]);
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function writeCookieBackup(serialized) {
+      try {
+        document.cookie = `${STORAGE_KEY}=${encodeURIComponent(serialized)}; path=/; max-age=31536000; SameSite=Lax`;
+      } catch (e) {}
+    }
+
+    try {
+      let rawSave = null;
+      try { rawSave = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+      if (!rawSave) {
+        try { rawSave = sessionStorage.getItem(STORAGE_KEY); } catch (e) {}
+      }
+      if (!rawSave) {
+        rawSave = readCookieBackup();
+      }
+      if (!rawSave) {
+        for (const oldKey of LEGACY_KEYS) {
+          let oldData = null;
+          try { oldData = localStorage.getItem(oldKey); } catch (e) {}
+          if (oldData) {
+            rawSave = oldData;
+            break;
+          }
+        }
+      }
+      if (rawSave) {
+        saveProgress = { ...saveProgress, ...JSON.parse(rawSave) };
+        if (!Array.isArray(saveProgress.unlockedBalloonSkins)) saveProgress.unlockedBalloonSkins = ['round'];
+        if (!saveProgress.selectedBalloonSkin) saveProgress.selectedBalloonSkin = 'round';
+        if (!Array.isArray(saveProgress.unlockedLandDesigns)) saveProgress.unlockedLandDesigns = ['scout'];
+        if (!saveProgress.selectedLandDesign) saveProgress.selectedLandDesign = 'scout';
+        if (!Array.isArray(saveProgress.unlockedThemes)) saveProgress.unlockedThemes = ['origami'];
+        saveProgress.unlockedThemes = saveProgress.unlockedThemes.map(t => t === 'sticker' ? 'plush' : t);
+        if (!saveProgress.selectedTheme || saveProgress.selectedTheme === 'sticker') saveProgress.selectedTheme = saveProgress.selectedTheme === 'sticker' ? 'plush' : 'origami';
+        if (!Array.isArray(saveProgress.unlockedMaps)) saveProgress.unlockedMaps = ['classic'];
+        if (!saveProgress.selectedMap) saveProgress.selectedMap = 'classic';
+      }
+    } catch (e) {
+      // Ignore storage errors in restricted environments
+    }
+
+    if (!Array.isArray(saveProgress.activeQuests) || saveProgress.activeQuests.length < 3) {
+      saveProgress.activeQuests = [
+        createQuestFromTemplate(QUEST_TEMPLATES[0], 0),
+        createQuestFromTemplate(QUEST_TEMPLATES[1], 1),
+        createQuestFromTemplate(QUEST_TEMPLATES[2], 2)
+      ];
+    }
+
+    function persistProgress() {
+      try {
+        if (typeof state !== 'undefined' && state.mode === 'PLAYING' && typeof player !== 'undefined' && player) {
+          saveProgress.activeSession = {
+            craftMode: state.craftMode,
+            wave: state.wave,
+            score: state.score,
+            tags: state.tags,
+            powerupsCollected: state.powerupsCollected,
+            runStarsEarned: state.runStarsEarned,
+            maxComboThisRun: state.maxComboThisRun,
+            playerBalloons: [...player.balloons],
+            playerX: player.x,
+            playerY: player.y,
+            playerAngle: player.angle
+          };
+        } else if (typeof state !== 'undefined' && state.mode === 'GAMEOVER') {
+          saveProgress.activeSession = null;
+        }
+        const serialized = JSON.stringify(saveProgress);
+        try { localStorage.setItem(STORAGE_KEY, serialized); } catch (e) {}
+        try { sessionStorage.setItem(STORAGE_KEY, serialized); } catch (e) {}
+        writeCookieBackup(serialized);
+      } catch (e) {}
+    }
+
+    // --- 3. CANVAS & WORLD SETUP ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    const WORLD_SIZE = 2400;
+
+    // Game State (Initialized before resizeCanvas so resize events never hit TDZ)
+    const state = {
+      mode: 'START', // START, PLAYING, GAMEOVER
+      gameMode: saveProgress.gameMode || 'endless', // 'endless', 'levels', 'adventure'
+      currentLevel: saveProgress.selectedLevel || 1,
+      adventureBeacons: [],
+      adventureCollected: 0,
+      adventureGoal: 4,
+      craftMode: 'air', // 'air' (Airplane), 'sea' (Ship), or 'land' (Tank)
+      activeShopTab: 'designs', // 'designs', 'themes', 'maps', 'balloons', 'colors', 'specials'
+      mouseSteer: saveProgress.mouseSteer !== false,
+      autoSaveTimer: 0,
+      score: 0,
+      wave: 1,
+      tags: 0,
+      powerupsCollected: 0,
+      runStarsEarned: 0,
+      combo: 0,
+      maxComboThisRun: 0,
+      comboTimer: 0,
+      screenShake: 0,
+      lastTime: 0
+    };
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      persistProgress();
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    const PALETTE = [
+      '#ff4d6d', // Coral Pink
+      '#0ea5e9', // Sky Cerulean
+      '#10b981', // Mint Emerald
+      '#f59e0b', // Marigold Yellow
+      '#a855f7', // Grape Violet
+      '#ec4899', // Berry Magenta
+      '#14b8a6'  // Lagoon Teal
+    ];
+
+    // Entities
+    let player = null;
+    let rivals = [];
+    let projectiles = [];
+    let particles = [];
+    let paintSplatters = [];
+    let parachutes = [];
+    let windRings = [];
+    let paintStars = [];
+    let skyGems = [];
+    let clouds = [];
+    let islands = [];
+    let floatingTexts = [];
+
+    // Input State
+    const input = {
+      keys: {},
+      mouseX: width / 2,
+      mouseY: height / 2,
+      mouseDown: false,
+      joyActive: false,
+      joyAngle: 0,
+      joyStrength: 0
+    };
+
+    function getActiveMapTheme() {
+      return ARENA_MAPS.find(m => m.id === saveProgress.selectedMap) || ARENA_MAPS[0];
+    }
+
+    // Generate Decorative Environment (Clouds/Ripples, Islands/Atolls, Wind Rings/Buoys)
+    function initEnvironment() {
+      clouds = [];
+      for (let i = 0; i < 28; i++) {
+        clouds.push({
+          x: Math.random() * WORLD_SIZE,
+          y: Math.random() * WORLD_SIZE,
+          scale: 0.6 + Math.random() * 1.1,
+          speedX: 6 + Math.random() * 12,
+          layer: i % 2 === 0 ? 0 : 1
+        });
+      }
+
+      islands = [];
+      for (let i = 0; i < 10; i++) {
+        islands.push({
+          x: 240 + Math.random() * (WORLD_SIZE - 480),
+          y: 240 + Math.random() * (WORLD_SIZE - 480),
+          size: 55 + Math.random() * 55,
+          hue: i % 2 === 0 ? '#86efac' : '#fde047'
+        });
+      }
+
+      windRings = [];
+      for (let i = 0; i < 8; i++) {
+        windRings.push({
+          x: 300 + (i % 4) * 580 + (Math.random() - 0.5) * 140,
+          y: 420 + Math.floor(i / 4) * 1100 + (Math.random() - 0.5) * 140,
+          radius: 44,
+          pulse: Math.random() * Math.PI * 2,
+          cooldown: 0
+        });
+      }
+
+      paintStars = [];
+      for (let i = 0; i < 6; i++) {
+        spawnPowerupStar();
+      }
+    }
+
+    function pickWeightedPowerup() {
+      const totalWeight = POWERUP_TYPES.reduce((sum, p) => sum + p.weight, 0);
+      let r = Math.random() * totalWeight;
+      for (const p of POWERUP_TYPES) {
+        if (r < p.weight) return p;
+        r -= p.weight;
+      }
+      return POWERUP_TYPES[0];
+    }
+
+    function spawnPowerupStar() {
+      const pType = pickWeightedPowerup();
+      paintStars.push({
+        x: 220 + Math.random() * (WORLD_SIZE - 440),
+        y: 220 + Math.random() * (WORLD_SIZE - 440),
+        def: pType,
+        bob: Math.random() * Math.PI * 2
+      });
+    }
+
+    function spawnSkyGems(x, y, count = 1) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 135 + Math.random() * 110;
+        skyGems.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          driftAngle: ang + (Math.random() - 0.5) * 1.4,
+          bob: Math.random() * Math.PI * 2,
+          life: 9.0
+        });
+      }
+    }
+
+    function getActiveCraftDesign() {
+      const list = CRAFT_DESIGNS[state.craftMode] || CRAFT_DESIGNS.air;
+      const selId = state.craftMode === 'air'
+        ? saveProgress.selectedAirDesign
+        : state.craftMode === 'sea'
+          ? saveProgress.selectedSeaDesign
+          : saveProgress.selectedLandDesign;
+      return list.find(d => d.id === selId) || list[0];
+    }
+
+    function getActivePaintColor() {
+      return PAINT_COLORS.find(c => c.id === saveProgress.selectedColor) || PAINT_COLORS[0];
+    }
+
+    // --- 4. ENTITY FACTORIES ---
+    function createPlayer() {
+      const designObj = getActiveCraftDesign();
+      const colorObj = getActivePaintColor();
+      const hasExtraBalloon = saveProgress.equippedSpecial === 'extra_balloon';
+      const baseBalloons = designObj.balloons || 3;
+      const totalBalloons = baseBalloons + (hasExtraBalloon ? 1 : 0);
+
+      const balloonColors = [];
+      for (let i = 0; i < totalBalloons; i++) {
+        balloonColors.push(PALETTE[i % PALETTE.length]);
+      }
+
+      const activePowerups = {
+        triple: saveProgress.equippedSpecial === 'triple' ? 14.0 : 0,
+        rainbow: 0,
+        mega: 0,
+        shield: saveProgress.equippedSpecial === 'shield' ? 20.0 : 0,
+        magnet: saveProgress.equippedSpecial === 'magnet' ? 16.0 : 0,
+        turbo: 0
+      };
+
+      const baseSpeed = designObj.speed || 275;
+
+      return {
+        x: WORLD_SIZE / 2,
+        y: WORLD_SIZE / 2,
+        vx: baseSpeed,
+        vy: 0,
+        angle: -Math.PI / 4,
+        baseSpeed,
+        radius: 22,
+        color: colorObj.hex,
+        isRainbowColor: !!colorObj.isRainbow,
+        design: designObj.id,
+        balloonSkin: saveProgress.selectedBalloonSkin || 'round',
+        balloons: balloonColors,
+        maxBalloons: totalBalloons,
+        boostEnergy: 100,
+        rollTimer: 0,
+        rollAngle: 0,
+        invulnTimer: 1.5,
+        fireCooldown: 0,
+        activePowerups,
+        turboTrailTimer: 0,
+        trail: [],
+        wingWobble: 0
+      };
+    }
+
+    function createRival(waveNum) {
+      const margin = 260;
+      let rx, ry;
+      do {
+        rx = margin + Math.random() * (WORLD_SIZE - margin * 2);
+        ry = margin + Math.random() * (WORLD_SIZE - margin * 2);
+      } while (player && Math.hypot(rx - player.x, ry - player.y) < 420);
+
+      const rivalColor = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+      const modeDesigns = CRAFT_DESIGNS[state.craftMode] || CRAFT_DESIGNS.air;
+      const designObj = modeDesigns[Math.floor(Math.random() * modeDesigns.length)];
+      const rivalBalloons = [];
+      for (let b = 0; b < designObj.balloons; b++) {
+        rivalBalloons.push(PALETTE[(b + Math.floor(Math.random() * PALETTE.length)) % PALETTE.length]);
+      }
+      const rivalSpeed = (designObj.speed * 0.62) + Math.min(50, waveNum * 5) + Math.random() * 20;
+
+      const randomSkin = BALLOON_SKINS[Math.floor(Math.random() * BALLOON_SKINS.length)].id;
+
+      return {
+        x: rx,
+        y: ry,
+        angle: Math.random() * Math.PI * 2,
+        speed: rivalSpeed,
+        radius: 21,
+        color: rivalColor,
+        design: designObj.id,
+        balloonSkin: randomSkin,
+        balloons: rivalBalloons,
+        paintSplashes: [],
+        fireCooldown: 1.2 + Math.random() * 1.4,
+        aiTimer: 0,
+        aiTurnDir: Math.random() < 0.5 ? 1 : -1,
+        trail: [],
+        wingWobble: Math.random() * 6
+      };
+    }
+
+    function spawnWave(waveNum) {
+      if (state.gameMode === 'levels') {
+        const lvlObj = CAMPAIGN_LEVELS.find(l => l.id === state.currentLevel) || CAMPAIGN_LEVELS[0];
+        for (let i = 0; i < lvlObj.rivals; i++) {
+          rivals.push(createRival(lvlObj.id));
+        }
+        return;
+      }
+
+      if (state.gameMode === 'adventure') {
+        const stage = state.wave;
+        state.adventureGoal = Math.min(7, 3 + stage);
+        state.adventureCollected = 0;
+        state.adventureBeacons = [];
+        for (let b = 0; b < state.adventureGoal; b++) {
+          const angle = (b / state.adventureGoal) * Math.PI * 2 + stage * 0.5;
+          const dist = 480 + (b % 2) * 340;
+          state.adventureBeacons.push({
+            id: b,
+            x: Math.max(220, Math.min(WORLD_SIZE - 220, WORLD_SIZE / 2 + Math.cos(angle) * dist)),
+            y: Math.max(220, Math.min(WORLD_SIZE - 220, WORLD_SIZE / 2 + Math.sin(angle) * dist)),
+            collected: false,
+            pulse: b * 0.8
+          });
+        }
+        const guardCount = Math.min(5, 1 + stage);
+        for (let i = 0; i < guardCount; i++) {
+          rivals.push(createRival(stage));
+        }
+        if (stage > 1) {
+          const bonus = 300 * stage;
+          state.score += bonus;
+          spawnSkyGems(player.x, player.y - 40, 2);
+          showBanner(`🧭 EXPEDITION ${stage}! +${bonus} PTS`, `Fly through ${state.adventureGoal} Golden Beacons!`);
+          sfx.playWindWhoosh();
+        }
+        return;
+      }
+
+      const count = Math.min(7, 2 + waveNum);
+      for (let i = 0; i < count; i++) {
+        rivals.push(createRival(waveNum));
+      }
+      if (waveNum > 1) {
+        const waveBonus = 250 * waveNum;
+        state.score += waveBonus;
+        spawnSkyGems(player.x, player.y - 40, Math.min(3, 1 + Math.floor(waveNum / 2)));
+        showBanner(`🎉 WAVE ${waveNum}! +${waveBonus} PTS`, '⭐ Wave Bonus Stars Dropped!');
+        sfx.playWindWhoosh();
+      }
+    }
+
+    // --- 5. COMBAT & PARTICLE HELPERS ---
+    function firePlayerBubble() {
+      if (!player || player.fireCooldown > 0) return;
+
+      const isRainbow = player.activePowerups.rainbow > 0 || player.isRainbowColor;
+      const isTriple = player.activePowerups.triple > 0;
+      const isMega = player.activePowerups.mega > 0;
+
+      player.fireCooldown = isRainbow ? 0.14 : (isMega ? 0.34 : 0.25);
+
+      const angles = isTriple
+        ? [player.angle - 0.17, player.angle, player.angle + 0.17]
+        : [player.angle];
+
+      angles.forEach((ang, idx) => {
+        const bubbleColor = isRainbow
+          ? PALETTE[(Math.floor(Date.now() / 80) + idx) % PALETTE.length]
+          : player.color;
+
+        projectiles.push({
+          x: player.x + Math.cos(ang) * 28,
+          y: player.y + Math.sin(ang) * 28,
+          vx: Math.cos(ang) * (isMega ? 510 : 580) + player.vx * 0.25,
+          vy: Math.sin(ang) * (isMega ? 510 : 580) + player.vy * 0.25,
+          radius: isMega ? 18 : 10,
+          color: bubbleColor,
+          isPlayer: true,
+          isMega,
+          pierceLeft: isMega ? 3 : 1,
+          life: isMega ? 1.5 : 1.25
+        });
+      });
+
+      sfx.playLaunch(isRainbow, isMega);
+    }
+
+    function triggerBarrelRoll() {
+      if (!player || player.rollTimer > 0 || player.boostEnergy < 30) return;
+      player.boostEnergy -= 30;
+      player.rollTimer = 0.45;
+      player.rollAngle = 0;
+      sfx.playWindWhoosh();
+      spawnConfetti(player.x, player.y, '#38bdf8', 10);
+    }
+
+    function spawnConfetti(x, y, baseColor, count = 16) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 70 + Math.random() * 210;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          size: 5 + Math.random() * 6,
+          color: i % 3 === 0 ? '#facc15' : baseColor,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 12,
+          life: 0.55 + Math.random() * 0.35,
+          maxLife: 0.9,
+          shape: i % 2 === 0 ? 'rect' : 'circle'
+        });
+      }
+    }
+
+    function addPaintSplatter(x, y, color, radius = 32) {
+      paintSplatters.push({
+        x,
+        y,
+        color,
+        radius,
+        alpha: 0.42,
+        seed: Math.random() * 10
+      });
+      if (paintSplatters.length > 55) {
+        paintSplatters.shift();
+      }
+    }
+
+    function spawnFloatingText(x, y, text, color = '#1e293b', size = 18) {
+      floatingTexts.push({
+        x,
+        y,
+        text,
+        color,
+        size,
+        vy: -48,
+        life: 1.05,
+        maxLife: 1.05
+      });
+    }
+
+    let bannerTimeout = null;
+    function showBanner(mainText, subText = '') {
+      const el = document.getElementById('bannerToast');
+      const mainEl = document.getElementById('bannerMainText');
+      const subEl = document.getElementById('bannerSubText');
+
+      mainEl.textContent = mainText;
+      if (subText) {
+        subEl.textContent = subText;
+        subEl.classList.remove('hidden');
+      } else {
+        subEl.classList.add('hidden');
+      }
+
+      el.classList.remove('opacity-0', 'scale-90');
+      el.classList.add('opacity-100', 'scale-100');
+      clearTimeout(bannerTimeout);
+      bannerTimeout = setTimeout(() => {
+        el.classList.remove('opacity-100', 'scale-100');
+        el.classList.add('opacity-0', 'scale-90');
+      }, 2400);
+    }
+
+    // --- 6. GAME FLOW & STAR SHOP UI ---
+    function startGame(resumeSession = null) {
+      sfx.init();
+      state.mode = 'PLAYING';
+      state.gameMode = resumeSession && resumeSession.gameMode ? resumeSession.gameMode : (saveProgress.gameMode || 'endless');
+      state.currentLevel = resumeSession && resumeSession.currentLevel ? resumeSession.currentLevel : (saveProgress.selectedLevel || 1);
+      state.score = resumeSession ? resumeSession.score : 0;
+      state.wave = resumeSession ? resumeSession.wave : (state.gameMode === 'levels' ? state.currentLevel : 1);
+      state.tags = resumeSession ? resumeSession.tags : 0;
+      state.powerupsCollected = resumeSession ? resumeSession.powerupsCollected : 0;
+      state.runStarsEarned = resumeSession ? resumeSession.runStarsEarned : 0;
+      state.combo = 0;
+      state.maxComboThisRun = resumeSession ? resumeSession.maxComboThisRun : 0;
+      state.comboTimer = 0;
+      state.adventureBeacons = [];
+      state.adventureCollected = 0;
+      parachutes = [];
+      floatingTexts = [];
+      skyGems = [];
+      rivals = [];
+
+      initEnvironment();
+      player = createPlayer();
+      if (resumeSession && Array.isArray(resumeSession.playerBalloons) && resumeSession.playerBalloons.length > 0) {
+        player.balloons = [...resumeSession.playerBalloons];
+        if (typeof resumeSession.playerX === 'number') player.x = resumeSession.playerX;
+        if (typeof resumeSession.playerY === 'number') player.y = resumeSession.playerY;
+        if (typeof resumeSession.playerAngle === 'number') player.angle = resumeSession.playerAngle;
+      }
+      spawnWave(state.wave);
+
+      document.getElementById('startScreen').classList.add('hidden');
+      document.getElementById('gameOverScreen').classList.add('hidden');
+      document.getElementById('hudOverlay').classList.remove('hidden');
+
+      const hintRoll = document.getElementById('hintRollText');
+      if (hintRoll) {
+        hintRoll.innerHTML = state.craftMode === 'sea'
+          ? '🌊 <b>Wave Dash Boost:</b> Shift or Right-Click'
+          : state.craftMode === 'land'
+            ? '💨 <b>Turbo Drift Boost:</b> Shift or Right-Click'
+            : '🌀 <b>Barrel Roll Boost:</b> Shift or Right-Click';
+      }
+
+      updateHUD();
+      updateSteeringUI();
+      persistProgress();
+      const lvlObj = CAMPAIGN_LEVELS.find(l => l.id === state.currentLevel) || CAMPAIGN_LEVELS[0];
+      showBanner(
+        resumeSession
+          ? `🔄 RESUMED WAVE ${state.wave}!`
+          : state.gameMode === 'levels'
+            ? `🏆 STAGE ${lvlObj.id}: ${lvlObj.name.toUpperCase()}`
+            : state.gameMode === 'adventure'
+              ? `🧭 EXPEDITION 1: COLLECT ${state.adventureGoal} BEACONS!`
+              : state.craftMode === 'sea'
+                ? '⛵ POP RIVAL SHIP BALLOONS!'
+                : state.craftMode === 'land'
+                  ? '🚜 POP RIVAL TANK BALLOONS!'
+                  : '🎈 POP RIVAL BALLOONS!'
+      );
+    }
+
+    function completeLevelVictory() {
+      state.mode = 'GAMEOVER';
+      sfx.playParachuteTag();
+      const lvlObj = CAMPAIGN_LEVELS.find(l => l.id === state.currentLevel) || CAMPAIGN_LEVELS[0];
+      const firstClear = !saveProgress.completedLevels.includes(lvlObj.id);
+      const starReward = firstClear ? lvlObj.reward : Math.max(1, Math.floor(lvlObj.reward / 2));
+
+      if (firstClear) {
+        saveProgress.completedLevels.push(lvlObj.id);
+      }
+      if (lvlObj.id >= saveProgress.unlockedLevel && lvlObj.id < CAMPAIGN_LEVELS.length) {
+        saveProgress.unlockedLevel = lvlObj.id + 1;
+        saveProgress.selectedLevel = lvlObj.id + 1;
+      }
+
+      state.runStarsEarned += starReward;
+      saveProgress.stars += starReward;
+      saveProgress.bestScore = Math.max(saveProgress.bestScore, state.score);
+      saveProgress.activeSession = null;
+      persistProgress();
+      renderQuestWidget();
+      renderLevelSelector();
+
+      document.getElementById('hudOverlay').classList.add('hidden');
+      document.getElementById('gameOverScreen').classList.remove('hidden');
+
+      document.getElementById('gameOverEmoji').textContent = '🏆⭐🎉';
+      document.getElementById('gameOverTitle').textContent = `Stage ${lvlObj.id} Cleared!`;
+
+      document.getElementById('finalScore').textContent = state.score.toLocaleString();
+      document.getElementById('finalTags').textContent = state.tags;
+      document.getElementById('finalStars').textContent = `+${state.runStarsEarned} ⭐`;
+      document.getElementById('finalStarWallet').textContent = `${saveProgress.stars} ⭐`;
+
+      const medalsContainer = document.getElementById('finalMedals');
+      medalsContainer.innerHTML = `
+        <span class="px-2.5 py-1 rounded-full bg-amber-200 border-2 border-slate-800 text-xs font-extrabold text-slate-900 flex items-center gap-1">
+          <span>🏆</span><span>${lvlObj.name} Complete (+${starReward} ⭐)</span>
+        </span>
+      `;
+    }
+
+    function endGame() {
+      state.mode = 'GAMEOVER';
+      sfx.playParachuteTag();
+
+      // Update Lifetime Records (Stars were already banked live, plus bonus for score!)
+      const scoreBonusStars = Math.floor(state.score / 1200);
+      if (scoreBonusStars > 0) {
+        state.runStarsEarned += scoreBonusStars;
+        saveProgress.stars += scoreBonusStars;
+      }
+      saveProgress.bestScore = Math.max(saveProgress.bestScore, state.score);
+      saveProgress.activeSession = null;
+      persistProgress();
+      renderQuestWidget();
+
+      document.getElementById('hudOverlay').classList.add('hidden');
+      document.getElementById('gameOverScreen').classList.remove('hidden');
+
+      document.getElementById('gameOverEmoji').textContent = state.craftMode === 'sea' ? '🛟🌊' : state.craftMode === 'land' ? '🏁🌼' : '🪂🌈';
+      document.getElementById('gameOverTitle').textContent = state.craftMode === 'sea'
+        ? 'Cozy Lifebuoy Float!'
+        : state.craftMode === 'land'
+          ? 'Cheerful Pit-Stop Finish!'
+          : 'Safe Parasol Landing!';
+
+      document.getElementById('finalScore').textContent = state.score.toLocaleString();
+      document.getElementById('finalTags').textContent = state.tags;
+      document.getElementById('finalStars').textContent = `+${state.runStarsEarned} ⭐`;
+      document.getElementById('finalStarWallet').textContent = `${saveProgress.stars} ⭐`;
+
+      // Compute Voyage Medals
+      const medals = [];
+      if (state.tags >= 1) medals.push({ icon: '🎯', label: 'First Splash Tag' });
+      if (state.tags >= 5) medals.push({ icon: '🏅', label: 'Squadron Ace' });
+      if (state.powerupsCollected >= 3) medals.push({ icon: '⚡', label: 'Powerup Collector' });
+      if (state.runStarsEarned >= 3) medals.push({ icon: '⭐', label: 'Star Hunter' });
+      if (state.maxComboThisRun >= 3) medals.push({ icon: '🔥', label: `${state.maxComboThisRun}x Combo` });
+      if (medals.length === 0) medals.push({ icon: '🌤️', label: 'First Voyage' });
+
+      const medalsContainer = document.getElementById('finalMedals');
+      medalsContainer.innerHTML = '';
+      medals.forEach(m => {
+        const pill = document.createElement('span');
+        pill.className = 'px-2.5 py-1 rounded-full bg-white border-2 border-slate-800 text-xs font-extrabold text-slate-800 flex items-center gap-1';
+        pill.innerHTML = `<span>${m.icon}</span><span>${m.label}</span>`;
+        medalsContainer.appendChild(pill);
+      });
+    }
+
+    function advanceQuestProgress(type, amount = 1) {
+      let changed = false;
+      saveProgress.activeQuests.forEach(q => {
+        if (q.type === type && q.progress < q.target) {
+          q.progress = Math.min(q.target, q.progress + amount);
+          changed = true;
+        }
+      });
+      if (changed) {
+        persistProgress();
+        renderQuestWidget();
+      }
+    }
+
+    function claimQuest(questId) {
+      const idx = saveProgress.activeQuests.findIndex(q => q.id === questId);
+      if (idx === -1) return;
+      const quest = saveProgress.activeQuests[idx];
+      if (quest.progress < quest.target) return;
+
+      saveProgress.stars += quest.reward;
+      sfx.init();
+      sfx.playPowerup();
+
+      // Deal a fresh quest not currently active
+      const usedTypes = saveProgress.activeQuests.map(q => q.type);
+      const candidates = QUEST_TEMPLATES.filter(t => !usedTypes.includes(t.type));
+      const pool = candidates.length > 0 ? candidates : QUEST_TEMPLATES;
+      const nextTpl = pool[Math.floor(Math.random() * pool.length)];
+      saveProgress.activeQuests[idx] = createQuestFromTemplate(nextTpl, idx);
+
+      persistProgress();
+      renderQuestWidget();
+      renderStarShop();
+      updateHUD();
+      showBanner(`📜 QUEST COMPLETE! +${quest.reward} ⭐`, 'New Quest Dealt!');
+    }
+
+    function claimAchievement(achId) {
+      const ach = ACHIEVEMENTS_LIST.find(a => a.id === achId);
+      if (!ach || saveProgress.claimedAchievements.includes(achId)) return;
+      const currentVal = saveProgress[ach.stat] || 0;
+      if (currentVal < ach.goal) return;
+
+      saveProgress.claimedAchievements.push(achId);
+      saveProgress.stars += ach.reward;
+      sfx.init();
+      sfx.playPowerup();
+
+      persistProgress();
+      renderQuestWidget();
+      renderStarShop();
+      updateHUD();
+      showBanner(`🏆 ${ach.name.toUpperCase()}! +${ach.reward} ⭐`, ach.desc);
+    }
+
+    function renderQuestWidget() {
+      const container = document.getElementById('questListContainer');
+      const badge = document.getElementById('questClaimBadge');
+      if (!container || !badge) return;
+
+      const claimableQuests = saveProgress.activeQuests.filter(q => q.progress >= q.target).length;
+      const claimableAchs = ACHIEVEMENTS_LIST.filter(a => !saveProgress.claimedAchievements.includes(a.id) && (saveProgress[a.stat] || 0) >= a.goal).length;
+      const totalReady = claimableQuests + claimableAchs;
+
+      if (totalReady > 0) {
+        badge.textContent = `${totalReady} READY!`;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      // Sync tab button styles
+      document.querySelectorAll('.qtab-btn').forEach(btn => {
+        const isCurrent = btn.dataset.qtab === saveProgress.activeQuestTab;
+        btn.className = `qtab-btn px-2.5 py-1 rounded-full border-2 text-[11px] font-extrabold cursor-pointer ${
+          isCurrent ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-800 bg-white text-slate-800'
+        }`;
+      });
+
+      container.innerHTML = '';
+
+      if (saveProgress.activeQuestTab === 'quests') {
+        saveProgress.activeQuests.forEach(q => {
+          const done = q.progress >= q.target;
+          const pct = Math.min(100, Math.round((q.progress / q.target) * 100));
+          const card = document.createElement('div');
+          card.className = `p-2 rounded-xl border-2 ${done ? 'bg-amber-100 border-slate-900' : 'bg-white border-slate-300'}`;
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2 text-xs font-extrabold text-slate-900">
+              <span>${q.label}</span>
+              <span class="text-amber-700 shrink-0">+${q.reward} ⭐</span>
+            </div>
+            <div class="flex items-center gap-2 mt-1.5">
+              <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden border border-slate-700">
+                <div class="h-full bg-emerald-400 transition-all" style="width:${pct}%"></div>
+              </div>
+              <span class="text-[10px] font-extrabold text-slate-600">${q.progress}/${q.target}</span>
+              ${done ? `<button type="button" data-claim-q="${q.id}" class="px-2 py-0.5 rounded-full bg-emerald-400 border border-slate-900 text-[10px] font-extrabold text-slate-900 cursor-pointer hover:bg-emerald-300">Claim</button>` : ''}
+            </div>
+          `;
+          const claimBtn = card.querySelector('[data-claim-q]');
+          if (claimBtn) {
+            claimBtn.addEventListener('click', () => claimQuest(q.id));
+          }
+          container.appendChild(card);
+        });
+      } else {
+        ACHIEVEMENTS_LIST.forEach(ach => {
+          const cur = Math.min(ach.goal, saveProgress[ach.stat] || 0);
+          const claimed = saveProgress.claimedAchievements.includes(ach.id);
+          const ready = !claimed && cur >= ach.goal;
+          const pct = Math.min(100, Math.round((cur / ach.goal) * 100));
+
+          const card = document.createElement('div');
+          card.className = `p-2 rounded-xl border-2 ${ready ? 'bg-amber-100 border-slate-900' : claimed ? 'bg-emerald-50 border-emerald-400' : 'bg-white border-slate-300'}`;
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-1.5 text-xs font-extrabold text-slate-900">
+              <span>${ach.icon} ${ach.name}</span>
+              <span class="text-amber-700 shrink-0">${claimed ? '✓ Claimed' : `+${ach.reward} ⭐`}</span>
+            </div>
+            <div class="text-[10px] font-bold text-slate-600 mt-0.5">${ach.desc}</div>
+            <div class="flex items-center gap-2 mt-1">
+              <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden border border-slate-700">
+                <div class="h-full bg-sky-400 transition-all" style="width:${pct}%"></div>
+              </div>
+              <span class="text-[10px] font-extrabold text-slate-600">${cur}/${ach.goal}</span>
+              ${ready ? `<button type="button" data-claim-a="${ach.id}" class="px-2 py-0.5 rounded-full bg-yellow-300 border border-slate-900 text-[10px] font-extrabold text-slate-900 cursor-pointer hover:bg-yellow-200">Claim</button>` : ''}
+            </div>
+          `;
+          const claimBtn = card.querySelector('[data-claim-a]');
+          if (claimBtn) {
+            claimBtn.addEventListener('click', () => claimAchievement(ach.id));
+          }
+          container.appendChild(card);
+        });
+      }
+    }
+
+    function setGameMode(gMode) {
+      state.gameMode = gMode;
+      saveProgress.gameMode = gMode;
+      persistProgress();
+
+      const btnEnd = document.getElementById('btnGameModeEndless');
+      const btnLvl = document.getElementById('btnGameModeLevels');
+      const btnAdv = document.getElementById('btnGameModeAdventure');
+      const lvlBar = document.getElementById('levelSelectBar');
+
+      btnEnd.className = `btn-bouncy py-1.5 px-2 rounded-2xl ${gMode === 'endless' ? 'bg-amber-300 text-slate-900' : 'bg-white text-slate-700'} font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-1 cursor-pointer`;
+      btnLvl.className = `btn-bouncy py-1.5 px-2 rounded-2xl ${gMode === 'levels' ? 'bg-purple-300 text-slate-900' : 'bg-white text-slate-700'} font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-1 cursor-pointer`;
+      btnAdv.className = `btn-bouncy py-1.5 px-2 rounded-2xl ${gMode === 'adventure' ? 'bg-emerald-300 text-slate-900' : 'bg-white text-slate-700'} font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-1 cursor-pointer`;
+
+      if (gMode === 'levels') {
+        lvlBar.classList.remove('hidden');
+        renderLevelSelector();
+      } else {
+        lvlBar.classList.add('hidden');
+      }
+    }
+
+    function renderLevelSelector() {
+      const grid = document.getElementById('levelButtonsGrid');
+      const infoEl = document.getElementById('levelInfoLabel');
+      const rewardEl = document.getElementById('levelRewardLabel');
+      if (!grid) return;
+
+      const selLvl = CAMPAIGN_LEVELS.find(l => l.id === saveProgress.selectedLevel) || CAMPAIGN_LEVELS[0];
+      const isDone = saveProgress.completedLevels.includes(selLvl.id);
+      infoEl.textContent = `Stage ${selLvl.id}: ${selLvl.name} (${selLvl.rivals} Rivals)`;
+      rewardEl.textContent = isDone ? `Cleared (Replay: +${Math.max(1, Math.floor(selLvl.reward / 2))} ⭐)` : `Reward: +${selLvl.reward} ⭐`;
+
+      grid.innerHTML = '';
+      CAMPAIGN_LEVELS.forEach(lvl => {
+        const unlocked = lvl.id <= saveProgress.unlockedLevel;
+        const selected = lvl.id === saveProgress.selectedLevel;
+        const completed = saveProgress.completedLevels.includes(lvl.id);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `py-1 rounded-xl border-2 text-xs font-extrabold cursor-pointer ${
+          selected
+            ? 'bg-purple-300 border-slate-900 text-slate-900'
+            : completed
+              ? 'bg-emerald-200 border-slate-800 text-slate-900'
+              : unlocked
+                ? 'bg-white border-slate-800 text-slate-800 hover:bg-purple-50'
+                : 'bg-slate-200 border-slate-400 text-slate-400 cursor-not-allowed'
+        }`;
+        btn.textContent = unlocked ? (completed ? `${lvl.id}✓` : `${lvl.id}`) : '🔒';
+        btn.addEventListener('click', () => {
+          if (!unlocked) return;
+          saveProgress.selectedLevel = lvl.id;
+          state.currentLevel = lvl.id;
+          persistProgress();
+          renderLevelSelector();
+        });
+        grid.appendChild(btn);
+      });
+    }
+
+    function setCraftMode(mode) {
+      state.craftMode = mode;
+      const btnAir = document.getElementById('btnModeAir');
+      const btnSea = document.getElementById('btnModeSea');
+      const btnLand = document.getElementById('btnModeLand');
+      const accent = document.getElementById('titleAccent');
+
+      btnAir.className = `btn-bouncy py-2 px-2.5 rounded-2xl ${mode === 'air' ? 'bg-sky-300 text-slate-900' : 'bg-white text-slate-700'} font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer`;
+      btnSea.className = `btn-bouncy py-2 px-2.5 rounded-2xl ${mode === 'sea' ? 'bg-teal-300 text-slate-900' : 'bg-white text-slate-700'} font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer`;
+      btnLand.className = `btn-bouncy py-2 px-2.5 rounded-2xl ${mode === 'land' ? 'bg-lime-300 text-slate-900' : 'bg-white text-slate-700'} font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer`;
+
+      if (mode === 'air') {
+        accent.textContent = 'Sky Flyers!';
+        accent.className = 'text-sky-500';
+      } else if (mode === 'sea') {
+        accent.textContent = 'Sea Voyagers!';
+        accent.className = 'text-teal-500';
+      } else {
+        accent.textContent = 'Land Tanks!';
+        accent.className = 'text-lime-600';
+      }
+
+      renderStarShop();
+    }
+
+    function renderStarShop() {
+      document.getElementById('menuStarWallet').textContent = saveProgress.stars;
+      const container = document.getElementById('shopTabContent');
+      const statusEl = document.getElementById('shopStatusText');
+      const specialBadge = document.getElementById('equippedSpecialBadge');
+
+      const eqSp = SPECIAL_POWERUPS.find(s => s.id === saveProgress.equippedSpecial);
+      specialBadge.textContent = eqSp ? `Perk: ${eqSp.icon} ${eqSp.name}` : 'Perk: None';
+
+      // Update Tab Button Active Styles
+      document.querySelectorAll('.shop-tab-btn').forEach(btn => {
+        const isCurrent = btn.dataset.tab === state.activeShopTab;
+        btn.className = `shop-tab-btn px-3 py-1.5 rounded-full border-2 text-xs font-extrabold cursor-pointer ${
+          isCurrent
+            ? 'border-slate-900 bg-slate-900 text-white'
+            : 'border-slate-800 bg-white text-slate-800 hover:bg-amber-100'
+        }`;
+      });
+
+      container.innerHTML = '';
+
+      if (state.activeShopTab === 'designs') {
+        const items = CRAFT_DESIGNS[state.craftMode] || CRAFT_DESIGNS.air;
+        const unlockedArr = state.craftMode === 'air'
+          ? saveProgress.unlockedAirDesigns
+          : state.craftMode === 'sea'
+            ? saveProgress.unlockedSeaDesigns
+            : saveProgress.unlockedLandDesigns;
+        const selectedId = state.craftMode === 'air'
+          ? saveProgress.selectedAirDesign
+          : state.craftMode === 'sea'
+            ? saveProgress.selectedSeaDesign
+            : saveProgress.selectedLandDesign;
+
+        items.forEach(item => {
+          const isUnlocked = unlockedArr.includes(item.id);
+          const isSelected = selectedId === item.id;
+          const canAfford = saveProgress.stars >= item.cost;
+
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `p-2.5 rounded-2xl border-2 flex flex-col items-center text-center transition cursor-pointer ${
+            isSelected
+              ? 'bg-sky-200 border-slate-900 ring-2 ring-sky-400'
+              : isUnlocked
+                ? 'bg-white border-slate-800 hover:bg-sky-50'
+                : canAfford
+                  ? 'bg-amber-100 border-slate-800 hover:bg-amber-200'
+                  : 'bg-slate-200/80 border-slate-400 opacity-75'
+          }`;
+
+          card.innerHTML = `
+            <span class="text-2xl mb-1">${item.icon}</span>
+            <span class="text-xs font-extrabold text-slate-900 leading-tight">${item.name}</span>
+            <span class="text-[10px] font-bold text-slate-600 mt-0.5">🎈 ${item.balloons} &bull; ⚡ ${item.speed}</span>
+            <span class="mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold border border-slate-800 ${
+              isSelected ? 'bg-emerald-300 text-slate-900' : isUnlocked ? 'bg-slate-100 text-slate-700' : 'bg-yellow-300 text-slate-900'
+            }">
+              ${isSelected ? '✓ Equipped' : isUnlocked ? 'Equip' : `⭐ ${item.cost}`}
+            </span>
+          `;
+
+          card.addEventListener('click', () => {
+            if (isUnlocked) {
+              if (state.craftMode === 'air') saveProgress.selectedAirDesign = item.id;
+              else if (state.craftMode === 'sea') saveProgress.selectedSeaDesign = item.id;
+              else saveProgress.selectedLandDesign = item.id;
+              persistProgress();
+              statusEl.textContent = `Equipped ${item.name}: ${item.desc}`;
+              renderStarShop();
+            } else if (canAfford) {
+              saveProgress.stars -= item.cost;
+              unlockedArr.push(item.id);
+              if (state.craftMode === 'air') saveProgress.selectedAirDesign = item.id;
+              else if (state.craftMode === 'sea') saveProgress.selectedSeaDesign = item.id;
+              else saveProgress.selectedLandDesign = item.id;
+              persistProgress();
+              sfx.init();
+              sfx.playPowerup();
+              statusEl.textContent = `🎉 Unlocked & Equipped ${item.name}!`;
+              renderStarShop();
+            } else {
+              statusEl.textContent = `Need ${item.cost - saveProgress.stars} more ⭐ Stars for ${item.name}!`;
+            }
+          });
+
+          container.appendChild(card);
+        });
+      } else if (state.activeShopTab === 'themes') {
+        ART_THEMES.forEach(theme => {
+          const isUnlocked = saveProgress.unlockedThemes.includes(theme.id);
+          const isSelected = saveProgress.selectedTheme === theme.id;
+          const canAfford = saveProgress.stars >= theme.cost;
+
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `p-2.5 rounded-2xl border-2 flex flex-col items-center text-center transition cursor-pointer ${
+            isSelected
+              ? 'bg-indigo-200 border-slate-900 ring-2 ring-indigo-400'
+              : isUnlocked
+                ? 'bg-white border-slate-800 hover:bg-indigo-50'
+                : canAfford
+                  ? 'bg-amber-100 border-slate-800 hover:bg-amber-200'
+                  : 'bg-slate-200/80 border-slate-400 opacity-75'
+          }`;
+
+          card.innerHTML = `
+            <span class="text-2xl mb-1">${theme.icon}</span>
+            <span class="text-xs font-extrabold text-slate-900 leading-tight">${theme.name}</span>
+            <span class="text-[10px] font-bold text-slate-600 mt-0.5 line-clamp-2">${theme.desc}</span>
+            <span class="mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold border border-slate-800 ${
+              isSelected ? 'bg-emerald-300 text-slate-900' : isUnlocked ? 'bg-slate-100 text-slate-700' : 'bg-yellow-300 text-slate-900'
+            }">
+              ${isSelected ? '✓ Active Theme' : isUnlocked ? 'Apply' : `⭐ ${theme.cost}`}
+            </span>
+          `;
+
+          card.addEventListener('click', () => {
+            if (isUnlocked) {
+              saveProgress.selectedTheme = theme.id;
+              persistProgress();
+              statusEl.textContent = `Applied ${theme.name}: ${theme.desc}`;
+              renderStarShop();
+            } else if (canAfford) {
+              saveProgress.stars -= theme.cost;
+              saveProgress.unlockedThemes.push(theme.id);
+              saveProgress.selectedTheme = theme.id;
+              persistProgress();
+              sfx.init();
+              sfx.playPowerup();
+              statusEl.textContent = `🎉 Unlocked ${theme.name} Theme!`;
+              renderStarShop();
+            } else {
+              statusEl.textContent = `Need ${theme.cost - saveProgress.stars} more ⭐ Stars for ${theme.name}!`;
+            }
+          });
+
+          container.appendChild(card);
+        });
+      } else if (state.activeShopTab === 'maps') {
+        ARENA_MAPS.forEach(mapObj => {
+          const isUnlocked = saveProgress.unlockedMaps.includes(mapObj.id);
+          const isSelected = saveProgress.selectedMap === mapObj.id;
+          const canAfford = saveProgress.stars >= mapObj.cost;
+
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `p-2.5 rounded-2xl border-2 flex flex-col items-center text-center transition cursor-pointer ${
+            isSelected
+              ? 'bg-emerald-200 border-slate-900 ring-2 ring-emerald-400'
+              : isUnlocked
+                ? 'bg-white border-slate-800 hover:bg-emerald-50'
+                : canAfford
+                  ? 'bg-amber-100 border-slate-800 hover:bg-amber-200'
+                  : 'bg-slate-200/80 border-slate-400 opacity-75'
+          }`;
+
+          const pal = mapObj.palettes[state.craftMode] || mapObj.palettes.air;
+          card.innerHTML = `
+            <span class="text-2xl mb-1">${mapObj.icon}</span>
+            <span class="text-xs font-extrabold text-slate-900 leading-tight">${mapObj.name}</span>
+            <div class="flex gap-1 mt-1">
+              <span class="w-3 h-3 rounded-full border border-slate-700" style="background:${pal[0]}"></span>
+              <span class="w-3 h-3 rounded-full border border-slate-700" style="background:${pal[1]}"></span>
+              <span class="w-3 h-3 rounded-full border border-slate-700" style="background:${pal[2]}"></span>
+            </div>
+            <span class="mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold border border-slate-800 ${
+              isSelected ? 'bg-emerald-300 text-slate-900' : isUnlocked ? 'bg-slate-100 text-slate-700' : 'bg-yellow-300 text-slate-900'
+            }">
+              ${isSelected ? '✓ Active Map' : isUnlocked ? 'Select' : `⭐ ${mapObj.cost}`}
+            </span>
+          `;
+
+          card.addEventListener('click', () => {
+            if (isUnlocked) {
+              saveProgress.selectedMap = mapObj.id;
+              persistProgress();
+              statusEl.textContent = `Selected ${mapObj.name}: ${mapObj.desc}`;
+              renderStarShop();
+            } else if (canAfford) {
+              saveProgress.stars -= mapObj.cost;
+              saveProgress.unlockedMaps.push(mapObj.id);
+              saveProgress.selectedMap = mapObj.id;
+              persistProgress();
+              sfx.init();
+              sfx.playPowerup();
+              statusEl.textContent = `🎉 Unlocked ${mapObj.name}!`;
+              renderStarShop();
+            } else {
+              statusEl.textContent = `Need ${mapObj.cost - saveProgress.stars} more ⭐ Stars for ${mapObj.name}!`;
+            }
+          });
+
+          container.appendChild(card);
+        });
+      } else if (state.activeShopTab === 'balloons') {
+        BALLOON_SKINS.forEach(bSkin => {
+          const isUnlocked = saveProgress.unlockedBalloonSkins.includes(bSkin.id);
+          const isSelected = saveProgress.selectedBalloonSkin === bSkin.id;
+          const canAfford = saveProgress.stars >= bSkin.cost;
+
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `p-2.5 rounded-2xl border-2 flex flex-col items-center text-center transition cursor-pointer ${
+            isSelected
+              ? 'bg-pink-200 border-slate-900 ring-2 ring-pink-400'
+              : isUnlocked
+                ? 'bg-white border-slate-800 hover:bg-pink-50'
+                : canAfford
+                  ? 'bg-amber-100 border-slate-800 hover:bg-amber-200'
+                  : 'bg-slate-200/80 border-slate-400 opacity-75'
+          }`;
+
+          card.innerHTML = `
+            <span class="text-2xl mb-1">${bSkin.icon}</span>
+            <span class="text-xs font-extrabold text-slate-900 leading-tight">${bSkin.name}</span>
+            <span class="mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold border border-slate-800 ${
+              isSelected ? 'bg-emerald-300 text-slate-900' : isUnlocked ? 'bg-slate-100 text-slate-700' : 'bg-yellow-300 text-slate-900'
+            }">
+              ${isSelected ? '✓ Equipped' : isUnlocked ? 'Equip' : `⭐ ${bSkin.cost}`}
+            </span>
+          `;
+
+          card.addEventListener('click', () => {
+            if (isUnlocked) {
+              saveProgress.selectedBalloonSkin = bSkin.id;
+              persistProgress();
+              statusEl.textContent = `Equipped ${bSkin.name}: ${bSkin.desc}`;
+              renderStarShop();
+            } else if (canAfford) {
+              saveProgress.stars -= bSkin.cost;
+              saveProgress.unlockedBalloonSkins.push(bSkin.id);
+              saveProgress.selectedBalloonSkin = bSkin.id;
+              persistProgress();
+              sfx.init();
+              sfx.playPowerup();
+              statusEl.textContent = `🎉 Unlocked ${bSkin.name}!`;
+              renderStarShop();
+            } else {
+              statusEl.textContent = `Need ${bSkin.cost - saveProgress.stars} more ⭐ Stars for ${bSkin.name}!`;
+            }
+          });
+
+          container.appendChild(card);
+        });
+      } else if (state.activeShopTab === 'colors') {
+        PAINT_COLORS.forEach(col => {
+          const isUnlocked = saveProgress.unlockedColors.includes(col.id);
+          const isSelected = saveProgress.selectedColor === col.id;
+          const canAfford = saveProgress.stars >= col.cost;
+
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `p-2.5 rounded-2xl border-2 flex flex-col items-center text-center transition cursor-pointer ${
+            isSelected
+              ? 'bg-sky-200 border-slate-900 ring-2 ring-sky-400'
+              : isUnlocked
+                ? 'bg-white border-slate-800 hover:bg-sky-50'
+                : canAfford
+                  ? 'bg-amber-100 border-slate-800 hover:bg-amber-200'
+                  : 'bg-slate-200/80 border-slate-400 opacity-75'
+          }`;
+
+          const swatchBg = col.isRainbow
+            ? 'linear-gradient(135deg, #ff4d6d, #f59e0b, #10b981, #0ea5e9, #a855f7)'
+            : col.hex;
+
+          card.innerHTML = `
+            <span class="w-7 h-7 rounded-full border-2 border-slate-900 mb-1 shadow-sm" style="background: ${swatchBg};"></span>
+            <span class="text-xs font-extrabold text-slate-900 leading-tight">${col.name}</span>
+            <span class="mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold border border-slate-800 ${
+              isSelected ? 'bg-emerald-300 text-slate-900' : isUnlocked ? 'bg-slate-100 text-slate-700' : 'bg-yellow-300 text-slate-900'
+            }">
+              ${isSelected ? '✓ Equipped' : isUnlocked ? 'Equip' : `⭐ ${col.cost}`}
+            </span>
+          `;
+
+          card.addEventListener('click', () => {
+            if (isUnlocked) {
+              saveProgress.selectedColor = col.id;
+              persistProgress();
+              statusEl.textContent = `Equipped ${col.name} paint finish!`;
+              renderStarShop();
+            } else if (canAfford) {
+              saveProgress.stars -= col.cost;
+              saveProgress.unlockedColors.push(col.id);
+              saveProgress.selectedColor = col.id;
+              persistProgress();
+              sfx.init();
+              sfx.playPowerup();
+              statusEl.textContent = `🎨 Unlocked ${col.name} paint!`;
+              renderStarShop();
+            } else {
+              statusEl.textContent = `Need ${col.cost - saveProgress.stars} more ⭐ Stars for ${col.name}!`;
+            }
+          });
+
+          container.appendChild(card);
+        });
+      } else if (state.activeShopTab === 'specials') {
+        SPECIAL_POWERUPS.forEach(sp => {
+          const isUnlocked = saveProgress.unlockedSpecials.includes(sp.id);
+          const isEquipped = saveProgress.equippedSpecial === sp.id;
+          const canAfford = saveProgress.stars >= sp.cost;
+
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `p-2.5 rounded-2xl border-2 flex flex-col items-center text-center transition cursor-pointer ${
+            isEquipped
+              ? 'bg-purple-200 border-slate-900 ring-2 ring-purple-400'
+              : isUnlocked
+                ? 'bg-white border-slate-800 hover:bg-purple-50'
+                : canAfford
+                  ? 'bg-amber-100 border-slate-800 hover:bg-amber-200'
+                  : 'bg-slate-200/80 border-slate-400 opacity-75'
+          }`;
+
+          card.innerHTML = `
+            <span class="text-2xl mb-1">${sp.icon}</span>
+            <span class="text-xs font-extrabold text-slate-900 leading-tight">${sp.name}</span>
+            <span class="text-[10px] font-bold text-slate-600 mt-0.5 line-clamp-2">${sp.desc}</span>
+            <span class="mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold border border-slate-800 ${
+              isEquipped ? 'bg-emerald-300 text-slate-900' : isUnlocked ? 'bg-slate-100 text-slate-700' : 'bg-yellow-300 text-slate-900'
+            }">
+              ${isEquipped ? '✓ Active Perk' : isUnlocked ? 'Activate' : `⭐ ${sp.cost}`}
+            </span>
+          `;
+
+          card.addEventListener('click', () => {
+            if (isUnlocked) {
+              saveProgress.equippedSpecial = isEquipped ? null : sp.id;
+              persistProgress();
+              statusEl.textContent = isEquipped ? `Unequipped ${sp.name}.` : `Activated ${sp.name}: ${sp.desc}`;
+              renderStarShop();
+            } else if (canAfford) {
+              saveProgress.stars -= sp.cost;
+              saveProgress.unlockedSpecials.push(sp.id);
+              saveProgress.equippedSpecial = sp.id;
+              persistProgress();
+              sfx.init();
+              sfx.playPowerup();
+              statusEl.textContent = `⚡ Unlocked & Activated ${sp.name}!`;
+              renderStarShop();
+            } else {
+              statusEl.textContent = `Need ${sp.cost - saveProgress.stars} more ⭐ Stars for ${sp.name}!`;
+            }
+          });
+
+          container.appendChild(card);
+        });
+      }
+    }
+
+    function getBalloonIconSVG(color, active, skin = 'round') {
+      const fill = active ? color : '#e2e8f0';
+      const stroke = active ? '#1e293b' : '#94a3b8';
+      const opacity = active ? '1' : '0.45';
+      if (skin === 'heart') {
+        return `<svg class="w-5 h-6 transition-transform ${active ? 'scale-100' : 'scale-75'}" style="opacity:${opacity}" viewBox="0 0 24 28">
+          <path d="M12 20 C4 14 2 9 2 6.5 C2 3.5 4.5 2 7 2 C9 2 11 3.2 12 4.8 C13 3.2 15 2 17 2 C19.5 2 22 3.5 22 6.5 C22 9 20 14 12 20 Z" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
+          <path d="M12 20 Q11 24 13 27" fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>`;
+      }
+      if (skin === 'star') {
+        return `<svg class="w-5 h-6 transition-transform ${active ? 'scale-100' : 'scale-75'}" style="opacity:${opacity}" viewBox="0 0 24 28">
+          <polygon points="12,1 14.9,7.5 22,8.3 16.8,13 18.2,20 12,16.5 5.8,20 7.2,13 2,8.3 9.1,7.5" fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M12 17 Q11 23 13 27" fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>`;
+      }
+      if (skin === 'crown') {
+        return `<svg class="w-5 h-6 transition-transform ${active ? 'scale-100' : 'scale-75'}" style="opacity:${opacity}" viewBox="0 0 24 28">
+          <polygon points="3,18 3,6 8,11 12,3 16,11 21,6 21,18" fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M12 18 Q11 23 13 27" fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>`;
+      }
+      if (skin === 'diamond') {
+        return `<svg class="w-5 h-6 transition-transform ${active ? 'scale-100' : 'scale-75'}" style="opacity:${opacity}" viewBox="0 0 24 28">
+          <polygon points="12,1 21,10 12,20 3,10" fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M12 20 Q11 24 13 27" fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>`;
+      }
+      if (skin === 'moon') {
+        return `<svg class="w-5 h-6 transition-transform ${active ? 'scale-100' : 'scale-75'}" style="opacity:${opacity}" viewBox="0 0 24 28">
+          <path d="M16 2 A9 9 0 1 0 16 19 A6.5 6.5 0 1 1 16 2 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M12 19 Q11 24 13 27" fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>`;
+      }
+      return `<svg class="w-5 h-6 transition-transform ${active ? 'scale-100' : 'scale-75'}" style="opacity:${opacity}" viewBox="0 0 24 28">
+        <ellipse cx="12" cy="10" rx="8" ry="9" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
+        <path d="M12 19 Q11 24 13 27" fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round"/>
+        ${active ? '<circle cx="9" cy="7" r="2" fill="rgba(255,255,255,0.65)"/>' : ''}
+      </svg>`;
+    }
+
+    function updateHUD() {
+      if (!player) return;
+
+      const bContainer = document.getElementById('hudBalloons');
+      let bHTML = '';
+      for (let i = 0; i < player.maxBalloons; i++) {
+        const hasBalloon = i < player.balloons.length;
+        const bCol = hasBalloon ? player.balloons[i] : '#cbd5e1';
+        bHTML += getBalloonIconSVG(bCol, hasBalloon, player.balloonSkin);
+      }
+      bContainer.innerHTML = bHTML;
+
+      document.getElementById('hudBoostBar').style.width = `${Math.max(0, Math.min(100, player.boostEnergy))}%`;
+      if (state.gameMode === 'adventure') {
+        document.getElementById('hudWave').textContent = `Exp ${state.wave}`;
+        document.getElementById('hudRivals').textContent = `${state.adventureCollected}/${state.adventureGoal}`;
+        document.getElementById('hudRivalsLabel').textContent = 'Beacons';
+      } else if (state.gameMode === 'levels') {
+        document.getElementById('hudWave').textContent = `Lv.${state.currentLevel}`;
+        document.getElementById('hudRivals').textContent = rivals.length;
+        document.getElementById('hudRivalsLabel').textContent = 'Left';
+      } else {
+        document.getElementById('hudWave').textContent = state.wave;
+        document.getElementById('hudRivals').textContent = rivals.length;
+        document.getElementById('hudRivalsLabel').textContent = state.craftMode === 'sea' ? 'Sea Ships' : state.craftMode === 'land' ? 'Land Tanks' : 'Sky Flyers';
+      }
+      document.getElementById('hudStars').textContent = `${saveProgress.stars} ⭐`;
+      document.getElementById('hudScore').textContent = state.score.toLocaleString();
+
+      const comboEl = document.getElementById('hudCombo');
+      if (state.combo > 1 && state.comboTimer > 0) {
+        comboEl.textContent = `${state.combo}x COMBO!`;
+        comboEl.classList.remove('hidden');
+      } else {
+        comboEl.classList.add('hidden');
+      }
+
+      // Render active powerups stack
+      const pContainer = document.getElementById('hudPowerupContainer');
+      pContainer.innerHTML = '';
+      POWERUP_TYPES.forEach(pDef => {
+        if (pDef.id === 'heal') return;
+        const rem = player.activePowerups[pDef.id] || 0;
+        if (rem > 0) {
+          const pill = document.createElement('div');
+          pill.className = `paper-pill px-2.5 py-1 text-[11px] font-extrabold text-slate-900 ${pDef.badgeBg}`;
+          pill.textContent = `${pDef.icon} ${pDef.short} ${rem.toFixed(1)}s`;
+          pContainer.appendChild(pill);
+        }
+      });
+    }
+
+    // --- 7. SIMULATION & COLLISIONS ---
+    function normalizeAngle(a) {
+      while (a > Math.PI) a -= Math.PI * 2;
+      while (a < -Math.PI) a += Math.PI * 2;
+      return a;
+    }
+
+    function update(dt) {
+      if (state.mode !== 'PLAYING' || !player) return;
+
+      // Periodic auto-save so progress stays safe on collapse/expand
+      state.autoSaveTimer += dt;
+      if (state.autoSaveTimer >= 1.5) {
+        state.autoSaveTimer = 0;
+        persistProgress();
+      }
+
+      // Combo decay
+      if (state.comboTimer > 0) {
+        state.comboTimer -= dt;
+        if (state.comboTimer <= 0) state.combo = 0;
+      }
+
+      if (state.screenShake > 0) {
+        state.screenShake = Math.max(0, state.screenShake - dt * 28);
+      }
+
+      // Drift ambient clouds/ripples/flowers
+      clouds.forEach(c => {
+        c.x += c.speedX * dt;
+        if (c.x > WORLD_SIZE + 140) c.x = -140;
+      });
+
+      // Pulse boost rings
+      windRings.forEach(ring => {
+        ring.pulse += dt * 3;
+        if (ring.cooldown > 0) ring.cooldown -= dt;
+      });
+
+      // Update floating Collectible Stars
+      for (let i = skyGems.length - 1; i >= 0; i--) {
+        const gem = skyGems[i];
+        gem.bob += dt * 5;
+        gem.life -= dt;
+        gem.driftAngle += (Math.random() - 0.5) * 2.4 * dt;
+        gem.vx = gem.vx * 0.94 + Math.cos(gem.driftAngle) * 32 * dt;
+        gem.vy = gem.vy * 0.94 + Math.sin(gem.driftAngle) * 32 * dt;
+        gem.x += gem.vx * dt;
+        gem.y += gem.vy * dt;
+
+        // Keep stars inside soft arena bounds
+        if (gem.x < 120) { gem.x = 120; gem.driftAngle = 0; }
+        if (gem.x > WORLD_SIZE - 120) { gem.x = WORLD_SIZE - 120; gem.driftAngle = Math.PI; }
+        if (gem.y < 120) { gem.y = 120; gem.driftAngle = Math.PI / 2; }
+        if (gem.y > WORLD_SIZE - 120) { gem.y = WORLD_SIZE - 120; gem.driftAngle = -Math.PI / 2; }
+
+        const dist = Math.hypot(gem.x - player.x, gem.y - player.y);
+        const pullRadius = player.activePowerups.magnet > 0 ? 290 : 54;
+        if (dist < pullRadius && dist > 1) {
+          const pullSpd = player.activePowerups.magnet > 0 ? 460 : 220;
+          gem.x += ((player.x - gem.x) / dist) * pullSpd * dt;
+          gem.y += ((player.y - gem.y) / dist) * pullSpd * dt;
+        }
+
+        if (dist < player.radius + 14) {
+          saveProgress.stars += 1;
+          state.runStarsEarned += 1;
+          state.score += 100;
+          persistProgress();
+          sfx.playStarCollect();
+          spawnFloatingText(gem.x, gem.y - 12, '+1 ⭐', '#d97706', 18);
+          skyGems.splice(i, 1);
+          continue;
+        }
+
+        if (gem.life <= 0) {
+          skyGems.splice(i, 1);
+        }
+      }
+
+      // Player steering
+      let turnInput = 0;
+      if (input.keys['ArrowLeft'] || input.keys['KeyA']) turnInput -= 1;
+      if (input.keys['ArrowRight'] || input.keys['KeyD']) turnInput += 1;
+
+      if (input.joyActive && input.joyStrength > 0.15) {
+        const diff = normalizeAngle(input.joyAngle - player.angle);
+        player.angle += Math.max(-4.2 * dt, Math.min(4.2 * dt, diff * 6 * dt));
+      } else if (turnInput !== 0) {
+        player.angle += turnInput * 3.4 * dt;
+      } else if (state.mouseSteer) {
+        const targetAng = Math.atan2(input.mouseY - height / 2, input.mouseX - width / 2);
+        const diff = normalizeAngle(targetAng - player.angle);
+        player.angle += Math.max(-3.8 * dt, Math.min(3.8 * dt, diff * 5.2 * dt));
+      }
+
+      // Player Timers & Active Powerups
+      if (player.fireCooldown > 0) player.fireCooldown -= dt;
+      if (player.invulnTimer > 0) player.invulnTimer -= dt;
+      if (player.rollTimer > 0) {
+        player.rollTimer -= dt;
+        player.rollAngle += dt * 16;
+      } else {
+        player.rollAngle = 0;
+      }
+
+      Object.keys(player.activePowerups).forEach(k => {
+        if (player.activePowerups[k] > 0) {
+          player.activePowerups[k] = Math.max(0, player.activePowerups[k] - dt);
+        }
+      });
+
+      // Recharge Boost Energy
+      player.boostEnergy = Math.min(100, player.boostEnergy + 16 * dt);
+
+      // Continuous fire if holding Space or Mouse Button
+      if (input.mouseDown || input.keys['Space']) {
+        firePlayerBubble();
+      }
+
+      // Player Speed Calculation
+      let speedMult = 1.0;
+      if (player.rollTimer > 0) speedMult = 1.55;
+      if (player.activePowerups.turbo > 0) {
+        speedMult = Math.max(speedMult, 1.42);
+        player.turboTrailTimer -= dt;
+        if (player.turboTrailTimer <= 0) {
+          player.turboTrailTimer = 0.16;
+          projectiles.push({
+            x: player.x - Math.cos(player.angle) * 20,
+            y: player.y - Math.sin(player.angle) * 20,
+            vx: -Math.cos(player.angle) * 90,
+            vy: -Math.sin(player.angle) * 90,
+            radius: 11,
+            color: '#facc15',
+            isPlayer: true,
+            isMega: false,
+            pierceLeft: 1,
+            life: 0.9
+          });
+        }
+      }
+
+      const curSpeed = player.baseSpeed * speedMult;
+      player.vx = Math.cos(player.angle) * curSpeed;
+      player.vy = Math.sin(player.angle) * curSpeed;
+      player.x += player.vx * dt;
+      player.y += player.vy * dt;
+      player.wingWobble += dt * 10;
+
+      // Soft World Boundary Wrap/Turnback
+      const pad = 90;
+      if (player.x < pad) { player.x = pad; player.angle = normalizeAngle(Math.PI - player.angle); }
+      if (player.x > WORLD_SIZE - pad) { player.x = WORLD_SIZE - pad; player.angle = normalizeAngle(Math.PI - player.angle); }
+      if (player.y < pad) { player.y = pad; player.angle = normalizeAngle(-player.angle); }
+      if (player.y > WORLD_SIZE - pad) { player.y = WORLD_SIZE - pad; player.angle = normalizeAngle(-player.angle); }
+
+      // Contrail / Wake History
+      player.trail.push({ x: player.x, y: player.y, isRainbow: player.isRainbowColor || player.activePowerups.rainbow > 0 });
+      if (player.trail.length > 22) player.trail.shift();
+
+      // Wind Ring / Tidal Boost / Turbo Pad Check
+      windRings.forEach(ring => {
+        if (ring.cooldown <= 0 && Math.hypot(player.x - ring.x, player.y - ring.y) < ring.radius + player.radius) {
+          ring.cooldown = 4.0;
+          player.boostEnergy = Math.min(100, player.boostEnergy + 45);
+          player.rollTimer = Math.max(player.rollTimer, 0.35);
+          state.score += 150;
+          saveProgress.totalBoostRings += 1;
+          advanceQuestProgress('rings', 1);
+          sfx.playWindWhoosh();
+          spawnConfetti(ring.x, ring.y, '#facc15', 14);
+          spawnFloatingText(ring.x, ring.y - 20, '+150 BOOST!', '#d97706', 18);
+        }
+      });
+
+      // Adventure Mode Golden Checkpoint Beacons
+      if (state.gameMode === 'adventure') {
+        state.adventureBeacons.forEach(beacon => {
+          if (beacon.collected) return;
+          beacon.pulse += dt * 4;
+          if (Math.hypot(player.x - beacon.x, player.y - beacon.y) < player.radius + 46) {
+            beacon.collected = true;
+            state.adventureCollected += 1;
+            state.score += 350;
+            saveProgress.stars += 1;
+            state.runStarsEarned += 1;
+            persistProgress();
+            sfx.playPowerup();
+            spawnConfetti(beacon.x, beacon.y, '#10b981', 22);
+            spawnFloatingText(beacon.x, beacon.y - 24, `BEACON ${state.adventureCollected}/${state.adventureGoal}! +1 ⭐`, '#059669', 20);
+          }
+        });
+      }
+
+      // Powerup Star Collection (with Sky Magnet support)
+      for (let i = paintStars.length - 1; i >= 0; i--) {
+        const star = paintStars[i];
+        star.bob += dt * 4;
+
+        const dist = Math.hypot(player.x - star.x, player.y - star.y);
+        if (player.activePowerups.magnet > 0 && dist < 340 && dist > 1) {
+          star.x += ((player.x - star.x) / dist) * 320 * dt;
+          star.y += ((player.y - star.y) / dist) * 320 * dt;
+        }
+
+        if (dist < player.radius + 26) {
+          const def = star.def;
+          state.powerupsCollected += 1;
+          saveProgress.totalPowerups += 1;
+          advanceQuestProgress('powerups', 1);
+          state.score += 200;
+          sfx.playPowerup();
+          spawnConfetti(star.x, star.y, def.color, 18);
+
+          if (def.id === 'heal') {
+            if (player.balloons.length < player.maxBalloons) {
+              player.balloons.push(PALETTE[player.balloons.length % PALETTE.length]);
+              spawnFloatingText(star.x, star.y - 18, '+1 BALLOON! 🎈', '#10b981', 20);
+            } else {
+              state.score += 500;
+              spawnFloatingText(star.x, star.y - 18, '+500 FULL BALLOON BONUS!', '#10b981', 18);
+            }
+          } else {
+            player.activePowerups[def.id] = def.duration;
+            if (def.id === 'turbo') {
+              player.boostEnergy = 100;
+            }
+            spawnFloatingText(star.x, star.y - 18, `${def.icon} ${def.name.toUpperCase()}!`, def.color, 20);
+          }
+
+          paintStars.splice(i, 1);
+          spawnPowerupStar();
+        }
+      }
+
+      // Update AI Rivals
+      for (let i = rivals.length - 1; i >= 0; i--) {
+        const r = rivals[i];
+        r.aiTimer -= dt;
+        r.wingWobble += dt * 9;
+
+        const distToPlayer = Math.hypot(player.x - r.x, player.y - r.y);
+        const angleToPlayer = Math.atan2(player.y - r.y, player.x - r.x);
+
+        if (r.aiTimer <= 0) {
+          r.aiTimer = 0.7 + Math.random() * 1.1;
+          r.aiTurnDir = Math.random() < 0.5 ? 1 : -1;
+        }
+
+        let desiredAngle = r.angle + r.aiTurnDir * 0.7;
+        if (distToPlayer < 650 && distToPlayer > 170) {
+          desiredAngle = angleToPlayer;
+        } else if (distToPlayer <= 170) {
+          desiredAngle = angleToPlayer + Math.PI * 0.65 * r.aiTurnDir;
+        }
+
+        if (r.x < 180 || r.x > WORLD_SIZE - 180 || r.y < 180 || r.y > WORLD_SIZE - 180) {
+          desiredAngle = Math.atan2(WORLD_SIZE / 2 - r.y, WORLD_SIZE / 2 - r.x);
+        }
+
+        const diff = normalizeAngle(desiredAngle - r.angle);
+        r.angle += Math.max(-2.5 * dt, Math.min(2.5 * dt, diff * 3.2 * dt));
+
+        r.x += Math.cos(r.angle) * r.speed * dt;
+        r.y += Math.sin(r.angle) * r.speed * dt;
+
+        r.trail.push({ x: r.x, y: r.y });
+        if (r.trail.length > 14) r.trail.shift();
+
+        r.fireCooldown -= dt;
+        if (r.fireCooldown <= 0 && distToPlayer < 560 && Math.abs(normalizeAngle(angleToPlayer - r.angle)) < 0.48) {
+          r.fireCooldown = Math.max(1.15, 2.3 - state.wave * 0.1) + Math.random() * 0.7;
+          projectiles.push({
+            x: r.x + Math.cos(r.angle) * 24,
+            y: r.y + Math.sin(r.angle) * 24,
+            vx: Math.cos(r.angle) * 410,
+            vy: Math.sin(r.angle) * 410,
+            radius: 9,
+            color: r.color,
+            isPlayer: false,
+            isMega: false,
+            pierceLeft: 1,
+            life: 1.35
+          });
+        }
+      }
+
+      // Update Paint Bubbles & Collisions
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const b = projectiles[i];
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.life -= dt;
+
+        if (b.life <= 0) {
+          projectiles.splice(i, 1);
+          continue;
+        }
+
+        if (b.isPlayer) {
+          let consumed = false;
+          for (let j = rivals.length - 1; j >= 0; j--) {
+            const r = rivals[j];
+            if (b.hitIds && b.hitIds.includes(r)) continue;
+
+            if (Math.hypot(b.x - r.x, b.y - r.y) < b.radius + r.radius + 8) {
+              if (!b.hitIds) b.hitIds = [];
+              b.hitIds.push(r);
+              b.pierceLeft -= 1;
+
+              const poppedColor = r.balloons.pop() || r.color;
+              saveProgress.totalBalloonsPopped += 1;
+              advanceQuestProgress('balloons', 1);
+              r.paintSplashes.push({
+                dx: (Math.random() - 0.5) * 18,
+                dy: (Math.random() - 0.5) * 18,
+                size: 5 + Math.random() * 5,
+                color: b.color
+              });
+
+              state.combo += 1;
+              state.maxComboThisRun = Math.max(state.maxComboThisRun, state.combo);
+              state.comboTimer = player.activePowerups.magnet > 0 ? 4.8 : 3.6;
+
+              const megaBonus = b.isMega ? 75 : 0;
+              const pts = (100 + megaBonus) * Math.min(5, state.combo);
+              state.score += pts;
+              state.screenShake = Math.min(8, state.screenShake + (b.isMega ? 5 : 3));
+
+              sfx.playBalloonPop(state.combo);
+              spawnConfetti(r.x, r.y - 18, poppedColor, b.isMega ? 20 : 14);
+              addPaintSplatter(r.x, r.y, b.color, b.isMega ? 38 : 26);
+              spawnFloatingText(
+                r.x,
+                r.y - 28,
+                b.isMega ? `+${pts} MEGA POP!` : `+${pts}`,
+                b.color,
+                state.combo > 1 ? 21 : 17
+              );
+
+              if (r.balloons.length === 0) {
+                state.tags += 1;
+                saveProgress.totalTags += 1;
+                advanceQuestProgress('tags', 1);
+                const tagBonus = 300;
+                state.score += tagBonus;
+                sfx.playParachuteTag();
+                spawnConfetti(r.x, r.y, r.color, 26);
+                addPaintSplatter(r.x, r.y, b.color, 44);
+                spawnSkyGems(r.x, r.y, 1);
+                spawnFloatingText(
+                  r.x,
+                  r.y - 46,
+                  state.craftMode === 'sea' ? 'LIFEBUOY FLOAT! +300' : state.craftMode === 'land' ? 'PIT-STOP FLAG! +300' : 'PARACHUTE TAG! +300',
+                  '#0284c7',
+                  20
+                );
+
+                parachutes.push({
+                  x: r.x,
+                  y: r.y,
+                  vy: state.craftMode === 'air' ? 42 : 0,
+                  sway: Math.random() * Math.PI * 2,
+                  color: r.color,
+                  isSea: state.craftMode === 'sea',
+                  isLand: state.craftMode === 'land',
+                  life: 3.4
+                });
+
+                rivals.splice(j, 1);
+              }
+
+              if (b.pierceLeft <= 0) {
+                consumed = true;
+                break;
+              }
+            }
+          }
+          if (consumed) {
+            projectiles.splice(i, 1);
+          }
+        } else {
+          // Rival bubble vs Player
+          if (Math.hypot(b.x - player.x, b.y - player.y) < b.radius + player.radius) {
+            projectiles.splice(i, 1);
+
+            if (player.rollTimer > 0) {
+              state.score += 50;
+              saveProgress.totalDodges += 1;
+              advanceQuestProgress('dodges', 1);
+              spawnFloatingText(
+                player.x,
+                player.y - 28,
+                state.craftMode === 'sea' ? 'WAVE DODGE! +50' : state.craftMode === 'land' ? 'DRIFT DODGE! +50' : 'DODGED! +50',
+                '#0ea5e9',
+                16
+              );
+            } else if (player.activePowerups.shield > 0) {
+              player.activePowerups.shield = 0;
+              player.invulnTimer = 0.8;
+              state.score += 250;
+              sfx.playShieldDeflect();
+              spawnConfetti(player.x, player.y, '#06b6d4', 18);
+              spawnFloatingText(player.x, player.y - 32, '🛡️ SHIELD DEFLECT! +250', '#0891b2', 19);
+            } else if (player.invulnTimer <= 0) {
+              const lostBalloon = player.balloons.pop();
+              player.invulnTimer = 1.6;
+              state.combo = 0;
+              state.screenShake = 7;
+              sfx.playBalloonPop(1);
+              spawnConfetti(player.x, player.y - 16, lostBalloon || '#fb7185', 16);
+              addPaintSplatter(player.x, player.y, b.color, 30);
+              spawnFloatingText(player.x, player.y - 28, 'SPLASHED!', '#e11d48', 19);
+
+              if (player.balloons.length === 0) {
+                endGame();
+                return;
+              }
+            }
+          }
+        }
+      }
+
+      // Update Parachutes / Lifebuoys / Pit-Stop Flags
+      for (let i = parachutes.length - 1; i >= 0; i--) {
+        const p = parachutes[i];
+        p.sway += dt * 3;
+        p.y += p.vy * dt;
+        p.x += Math.sin(p.sway) * 22 * dt;
+        p.life -= dt;
+        if (p.life <= 0) parachutes.splice(i, 1);
+      }
+
+      // Update Confetti Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= 0.94;
+        pt.vy *= 0.94;
+        pt.rot += pt.vrot * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      // Update Floating Texts
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y += ft.vy * dt;
+        ft.life -= dt;
+        if (ft.life <= 0) floatingTexts.splice(i, 1);
+      }
+
+      // Track live score progress on active quests
+      saveProgress.activeQuests.forEach(q => {
+        if (q.type === 'score' && state.score > q.progress) {
+          q.progress = Math.min(q.target, state.score);
+        }
+      });
+
+      // Advance Wave / Level / Adventure Expedition
+      if (state.gameMode === 'levels') {
+        if (rivals.length === 0) {
+          completeLevelVictory();
+          return;
+        }
+      } else if (state.gameMode === 'adventure') {
+        if (state.adventureCollected >= state.adventureGoal) {
+          rivals = [];
+          state.wave += 1;
+          spawnWave(state.wave);
+        } else if (rivals.length === 0) {
+          // Spawn a fresh patrol guard while player finishes collecting beacons
+          rivals.push(createRival(state.wave));
+        }
+      } else if (rivals.length === 0) {
+        state.wave += 1;
+        spawnWave(state.wave);
+      }
+
+      updateHUD();
+    }
+
+    // --- 8. RENDERING (STYLIZED ORIGAMI & WATERCOLOR WORLD) ---
+    function drawCraft(entity, rollScaleY = 1) {
+      if (state.craftMode === 'sea') {
+        drawOrigamiShip(entity.x, entity.y, entity.angle, entity.color, 1, entity.wingWobble, entity.paintSplashes || [], entity.design, rollScaleY);
+      } else if (state.craftMode === 'land') {
+        drawOrigamiTank(entity.x, entity.y, entity.angle, entity.color, 1, entity.wingWobble, entity.paintSplashes || [], entity.design, rollScaleY);
+      } else {
+        drawOrigamiPlane(entity.x, entity.y, entity.angle, entity.color, 1, entity.wingWobble, entity.paintSplashes || [], entity.design, rollScaleY);
+      }
+    }
+
+    function render() {
+      const mapTheme = getActiveMapTheme();
+      const modePalette = mapTheme.palettes[state.craftMode] || mapTheme.palettes.air;
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+      skyGrad.addColorStop(0, modePalette[0]);
+      skyGrad.addColorStop(0.62, modePalette[1]);
+      skyGrad.addColorStop(1, modePalette[2]);
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Decorative Sun / Moon Emblem
+      ctx.save();
+      ctx.fillStyle = mapTheme.id === 'aurora_night' ? 'rgba(224, 242, 254, 0.7)' : 'rgba(254, 240, 138, 0.55)';
+      ctx.beginPath();
+      ctx.arc(width * 0.82, height * 0.18, 74, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      const camX = player ? player.x - width / 2 : WORLD_SIZE / 2 - width / 2;
+      const camY = player ? player.y - height / 2 : WORLD_SIZE / 2 - height / 2;
+
+      ctx.save();
+      if (state.screenShake > 0) {
+        ctx.translate(
+          (Math.random() - 0.5) * state.screenShake,
+          (Math.random() - 0.5) * state.screenShake
+        );
+      }
+
+      // Far Parallax Clouds / Sea Ripples / Meadow Flowers
+      clouds.forEach(c => {
+        if (c.layer === 0) {
+          const px = ((c.x - camX * 0.45) % (WORLD_SIZE + 300) + (WORLD_SIZE + 300)) % (WORLD_SIZE + 300) - 150;
+          const py = ((c.y - camY * 0.45) % (WORLD_SIZE + 300) + (WORLD_SIZE + 300)) % (WORLD_SIZE + 300) - 150;
+          if (state.craftMode === 'sea') drawSeaRipple(px, py, c.scale * 0.85, 0.35);
+          else if (state.craftMode === 'land') drawMeadowFlowers(px, py, c.scale * 0.85, 0.5);
+          else drawCloud(px, py, c.scale * 0.8, 0.55);
+        }
+      });
+
+      ctx.translate(-camX, -camY);
+
+      // Soft Arena Border Ring
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 8;
+      ctx.setLineDash([24, 18]);
+      ctx.strokeRect(70, 70, WORLD_SIZE - 140, WORLD_SIZE - 140);
+      ctx.setLineDash([]);
+
+      // Floating Origami Islands / Tropical Atolls (Air & Sea only; open meadow for Land Tanks)
+      if (state.craftMode !== 'land') {
+        islands.forEach(isl => {
+          if (state.craftMode === 'sea') drawSeaAtoll(isl);
+          else drawFloatingIsland(isl);
+        });
+      }
+
+      // Persistent Paint Splatters
+      paintSplatters.forEach(sp => {
+        ctx.save();
+        ctx.globalAlpha = sp.alpha;
+        ctx.fillStyle = sp.color;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.radius, 0, Math.PI * 2);
+        ctx.arc(sp.x + sp.radius * 0.65, sp.y - sp.radius * 0.3, sp.radius * 0.45, 0, Math.PI * 2);
+        ctx.arc(sp.x - sp.radius * 0.55, sp.y + sp.radius * 0.45, sp.radius * 0.38, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Wind Rings / Tidal Boosts / Turbo Pads
+      windRings.forEach(ring => {
+        ctx.save();
+        ctx.translate(ring.x, ring.y);
+        const pulseScale = 1 + Math.sin(ring.pulse) * 0.08;
+        ctx.scale(pulseScale, pulseScale);
+        ctx.globalAlpha = ring.cooldown > 0 ? 0.35 : 0.92;
+        ctx.strokeStyle = state.craftMode === 'sea' ? '#14b8a6' : state.craftMode === 'land' ? '#84cc16' : '#f59e0b';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.arc(0, 0, ring.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, ring.radius - 9, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // Powerup Star Orbs
+      paintStars.forEach(star => {
+        const by = star.y + Math.sin(star.bob) * 7;
+        ctx.save();
+        ctx.fillStyle = star.def.color;
+        ctx.globalAlpha = 0.25;
+        ctx.beginPath();
+        ctx.arc(star.x, by, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        drawStarShape(star.x, by, 5, 19, 9, star.def.color);
+        ctx.font = '15px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(star.def.icon, star.x, by + 1);
+      });
+
+      // Collectible Origami Sky Stars
+      skyGems.forEach(gem => {
+        if (gem.life < 3.0 && Math.floor(gem.life * 10) % 2 === 0) return;
+        const gy = gem.y + Math.sin(gem.bob) * 5;
+        drawStarShape(gem.x, gy, 5, 12, 5.5, '#facc15');
+      });
+
+      // Adventure Mode Checkpoint Beacons
+      if (state.gameMode === 'adventure') {
+        state.adventureBeacons.forEach(beacon => {
+          if (beacon.collected) return;
+          const rPulse = 42 + Math.sin(beacon.pulse) * 6;
+          ctx.save();
+          ctx.translate(beacon.x, beacon.y);
+          ctx.strokeStyle = '#10b981';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.arc(0, 0, rPulse, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+          ctx.beginPath();
+          ctx.arc(0, 0, rPulse - 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          drawStarShape(0, 0, 5, 16, 7, '#fde047');
+          ctx.restore();
+        });
+      }
+
+      // Parachutes / Lifebuoys / Pit-Stop Flags
+      parachutes.forEach(p => {
+        if (p.isSea) drawSeaLifebuoy(p);
+        else if (p.isLand) drawPitStopFlag(p);
+        else drawParachute(p);
+      });
+
+      // AI Rivals & their Balloons
+      rivals.forEach(r => {
+        if (r.trail.length > 1) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          r.trail.forEach((pt, idx) => {
+            if (idx === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          });
+          ctx.stroke();
+        }
+        drawCraft(r, 1);
+        drawPlaneBalloons(r.x, r.y, r.balloons, r.balloonSkin);
+      });
+
+      // Player
+      if (player && state.mode === 'PLAYING') {
+        if (player.trail.length > 1) {
+          player.trail.forEach((pt, idx) => {
+            if (idx === 0) return;
+            const prev = player.trail[idx - 1];
+            ctx.strokeStyle = pt.isRainbow
+              ? PALETTE[idx % PALETTE.length]
+              : 'rgba(255, 255, 255, 0.72)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(prev.x, prev.y);
+            ctx.lineTo(pt.x, pt.y);
+            ctx.stroke();
+          });
+        }
+
+        const rollScaleY = player.rollTimer > 0 ? Math.cos(player.rollAngle) : 1;
+        const blinkHide = player.invulnTimer > 0 && Math.floor(player.invulnTimer * 14) % 2 === 0;
+        if (!blinkHide) {
+          const drawCol = player.isRainbowColor ? PALETTE[Math.floor(Date.now() / 120) % PALETTE.length] : player.color;
+          const prevColor = player.color;
+          player.color = drawCol;
+          drawCraft(player, rollScaleY);
+          player.color = prevColor;
+        }
+
+        // Active Bubble Shield Dome
+        if (player.activePowerups.shield > 0) {
+          ctx.save();
+          ctx.strokeStyle = '#06b6d4';
+          ctx.fillStyle = 'rgba(34, 211, 238, 0.16)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(player.x, player.y, 36 + Math.sin(Date.now() / 150) * 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        drawPlaneBalloons(player.x, player.y, player.balloons, player.balloonSkin);
+      }
+
+      // Paint Bubble Projectiles
+      projectiles.forEach(b => {
+        ctx.save();
+        ctx.fillStyle = b.color;
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = b.isMega ? 3 : 2;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.beginPath();
+        ctx.arc(b.x - b.radius * 0.3, b.y - b.radius * 0.3, b.radius * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Confetti Particles
+      particles.forEach(pt => {
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.rot);
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        if (pt.shape === 'rect') {
+          ctx.fillRect(-pt.size / 2, -pt.size / 2, pt.size, pt.size * 0.65);
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, pt.size * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+
+      // Floating Score Popups
+      floatingTexts.forEach(ft => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+        ctx.font = `700 ${ft.size}px 'Fredoka', sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#ffffff';
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      });
+
+      ctx.restore();
+
+      // Screen-Edge Rival Pointers
+      if (player && state.mode === 'PLAYING') {
+        drawEdgeIndicators(camX, camY);
+      }
+    }
+
+    function drawOrigamiPlane(x, y, angle, color, scale = 1, wobble = 0, splashes = [], skin = 'crane', rollScaleY = 1) {
+      const activeTheme = saveProgress.selectedTheme || 'origami';
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      const wingFlap = rollScaleY * (1 + Math.sin(wobble) * 0.05);
+      ctx.scale(scale, scale * wingFlap);
+
+      // Soft Drop Shadow
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+      ctx.beginPath();
+      ctx.moveTo(26, 8);
+      ctx.lineTo(-18, -14);
+      ctx.lineTo(-12, 8);
+      ctx.lineTo(-18, 28);
+      ctx.closePath();
+      ctx.fill();
+
+      // Theme-specific outline & glow styling
+      if (activeTheme === 'plush') {
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([4, 3]);
+        ctx.lineJoin = 'round';
+      } else if (activeTheme === 'neon') {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 14;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.8;
+      } else if (activeTheme === 'watercolor') {
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.6;
+      } else if (activeTheme === 'blueprint') {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.6;
+        color = '#0284c7';
+      } else if (activeTheme === 'gold_foil') {
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 10;
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 3.2;
+      } else if (activeTheme === 'candy_pop') {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3.4;
+      } else if (activeTheme === 'pixel') {
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3;
+      } else {
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 2.4;
+      }
+
+      if (activeTheme === 'pixel') {
+        // Chunky 8-bit Retro Aircraft Silhouette
+        ctx.fillStyle = color;
+        ctx.fillRect(-16, -22, 16, 44);
+        ctx.fillRect(-24, -10, 10, 20);
+        ctx.fillRect(0, -12, 16, 24);
+        ctx.fillRect(16, -6, 12, 12);
+        ctx.strokeRect(-16, -22, 16, 44);
+        ctx.strokeRect(0, -12, 16, 24);
+        ctx.strokeRect(16, -6, 12, 12);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-8, -16, 8, 32);
+        ctx.fillRect(6, -6, 10, 12);
+        ctx.restore();
+        return;
+      }
+
+      if (skin === 'phoenix') {
+        // Swept Twin-Fin Phoenix Glider
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(30, 0);
+        ctx.lineTo(-14, -28);
+        ctx.lineTo(-8, -10);
+        ctx.lineTo(-24, -14);
+        ctx.lineTo(-16, 0);
+        ctx.lineTo(-24, 14);
+        ctx.lineTo(-8, 10);
+        ctx.lineTo(-14, 28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(30, 0);
+        ctx.lineTo(-10, -12);
+        ctx.lineTo(-6, 0);
+        ctx.lineTo(-10, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'dragonfly') {
+        // Quad-Wing Aero Dragonfly
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(14, 0);
+        ctx.lineTo(-2, -30);
+        ctx.lineTo(-10, -6);
+        ctx.lineTo(-20, -22);
+        ctx.lineTo(-24, 0);
+        ctx.lineTo(-20, 22);
+        ctx.lineTo(-10, 6);
+        ctx.lineTo(-2, 30);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(28, 0);
+        ctx.lineTo(4, -7);
+        ctx.lineTo(-22, 0);
+        ctx.lineTo(4, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'starfighter') {
+        // Forward-Swept Royal Starjet
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(30, 0);
+        ctx.lineTo(6, -10);
+        ctx.lineTo(14, -27);
+        ctx.lineTo(-12, -16);
+        ctx.lineTo(-22, -22);
+        ctx.lineTo(-15, 0);
+        ctx.lineTo(-22, 22);
+        ctx.lineTo(-12, 16);
+        ctx.lineTo(14, 27);
+        ctx.lineTo(6, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(26, 0);
+        ctx.lineTo(-6, -8);
+        ctx.lineTo(-12, 0);
+        ctx.lineTo(-6, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'swift') {
+        // Ultra-Sleek Needle Dart
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(34, 0);
+        ctx.lineTo(-22, -16);
+        ctx.lineTo(-15, 0);
+        ctx.lineTo(-22, 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.moveTo(34, 0);
+        ctx.lineTo(-16, -6);
+        ctx.lineTo(-15, 0);
+        ctx.lineTo(-16, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'skyship') {
+        // Rounded Origami Zeppelin Cruiser
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.ellipse(2, 0, 26, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(-18, -10);
+        ctx.lineTo(-28, -20);
+        ctx.lineTo(-24, 0);
+        ctx.lineTo(-28, 20);
+        ctx.lineTo(-18, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'falcon') {
+        // Supersonic Comet Falcon
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(36, 0);
+        ctx.lineTo(2, -12);
+        ctx.lineTo(-18, -28);
+        ctx.lineTo(-12, -8);
+        ctx.lineTo(-26, -12);
+        ctx.lineTo(-18, 0);
+        ctx.lineTo(-26, 12);
+        ctx.lineTo(-12, 8);
+        ctx.lineTo(-18, 28);
+        ctx.lineTo(2, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(32, 0);
+        ctx.lineTo(-4, -7);
+        ctx.lineTo(-14, 0);
+        ctx.lineTo(-4, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'mothership') {
+        // Colossal Sky Fortress Saucer-Wing
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(28, 0);
+        ctx.lineTo(10, -24);
+        ctx.lineTo(-16, -26);
+        ctx.lineTo(-26, -10);
+        ctx.lineTo(-26, 10);
+        ctx.lineTo(-16, 26);
+        ctx.lineTo(10, 24);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.ellipse(2, 0, 14, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'solar_glider') {
+        // Wide Golden Solar-Sail Glider
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(18, 0);
+        ctx.lineTo(6, -34);
+        ctx.lineTo(-8, -32);
+        ctx.lineTo(-12, 0);
+        ctx.lineTo(-8, 32);
+        ctx.lineTo(6, 34);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(32, 0);
+        ctx.lineTo(-18, -9);
+        ctx.lineTo(-24, -16);
+        ctx.lineTo(-20, 0);
+        ctx.lineTo(-24, 16);
+        ctx.lineTo(-18, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'sky_whale') {
+        // Gentle Giant Cloud Whale Cruiser
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(28, 0);
+        ctx.quadraticCurveTo(14, -18, -14, -12);
+        ctx.lineTo(-28, -22);
+        ctx.lineTo(-22, 0);
+        ctx.lineTo(-28, 22);
+        ctx.lineTo(-14, 12);
+        ctx.quadraticCurveTo(14, 18, 28, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(8, 0, 14, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Classic Origami Crane Dart
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(28, 0);
+        ctx.lineTo(-18, -22);
+        ctx.lineTo(-11, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(28, 0);
+        ctx.lineTo(-18, 22);
+        ctx.lineTo(-11, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+        ctx.beginPath();
+        ctx.moveTo(28, 0);
+        ctx.lineTo(-14, -6);
+        ctx.lineTo(-11, 0);
+        ctx.lineTo(-14, 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Crisp Center Fold Spine
+      ctx.beginPath();
+      ctx.moveTo(28, 0);
+      ctx.lineTo(-13, 0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      splashes.forEach(sp => {
+        ctx.fillStyle = sp.color;
+        ctx.beginPath();
+        ctx.arc(sp.dx, sp.dy, sp.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.restore();
+    }
+
+    function drawOrigamiShip(x, y, angle, color, scale = 1, wobble = 0, splashes = [], design = 'sloop', rollScaleY = 1) {
+      const activeTheme = saveProgress.selectedTheme || 'origami';
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      const waveRock = rollScaleY * (1 + Math.sin(wobble) * 0.05);
+      ctx.scale(scale, scale * waveRock);
+
+      // Water Wake Shadow
+      ctx.fillStyle = activeTheme === 'neon' ? 'rgba(45, 212, 191, 0.25)' : 'rgba(255, 255, 255, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(-2, 0, 28, 17, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (activeTheme === 'plush') {
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([4, 3]);
+        ctx.lineJoin = 'round';
+      } else if (activeTheme === 'neon') {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 14;
+        ctx.strokeStyle = '#2dd4bf';
+        ctx.lineWidth = 2.8;
+      } else if (activeTheme === 'watercolor') {
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.6;
+      } else if (activeTheme === 'blueprint') {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.6;
+        color = '#0284c7';
+      } else if (activeTheme === 'gold_foil') {
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 10;
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 3.2;
+      } else if (activeTheme === 'candy_pop') {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3.4;
+      } else {
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 2.4;
+      }
+
+      if (activeTheme === 'pixel') {
+        ctx.fillStyle = color;
+        ctx.fillRect(-20, -14, 34, 28);
+        ctx.fillRect(14, -8, 12, 16);
+        ctx.strokeRect(-20, -14, 34, 28);
+        ctx.strokeRect(14, -8, 12, 16);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-8, -8, 14, 16);
+        ctx.strokeRect(-8, -8, 14, 16);
+        ctx.restore();
+        return;
+      }
+
+      if (design === 'catamaran') {
+        // Twin-Hull Catamaran
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(-22, -16, 44, 9, 4);
+        ctx.roundRect(-22, 7, 44, 9, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(-10, -8, 22, 16);
+        ctx.strokeRect(-10, -8, 22, 16);
+      } else if (design === 'galleon') {
+        // Wide Paper Galleon
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(28, 0);
+        ctx.lineTo(12, -17);
+        ctx.lineTo(-22, -15);
+        ctx.lineTo(-26, 0);
+        ctx.lineTo(-22, 15);
+        ctx.lineTo(12, 17);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (design === 'hydrofoil') {
+        // Sleek Hydrofoil Racer
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(32, 0);
+        ctx.lineTo(-18, -13);
+        ctx.lineTo(-12, 0);
+        ctx.lineTo(-18, 13);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (design === 'trimaran') {
+        // Triple-Hull Storm Trimaran
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(30, 0);
+        ctx.lineTo(-20, -10);
+        ctx.lineTo(-20, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillRect(-18, -18, 28, 5);
+        ctx.strokeRect(-18, -18, 28, 5);
+        ctx.fillRect(-18, 13, 28, 5);
+        ctx.strokeRect(-18, 13, 28, 5);
+      } else if (design === 'ironclad') {
+        // Heavy Armored Origami Dreadnought
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(26, 0);
+        ctx.lineTo(14, -19);
+        ctx.lineTo(-24, -19);
+        ctx.lineTo(-28, 0);
+        ctx.lineTo(-24, 19);
+        ctx.lineTo(14, 19);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (design === 'speedboat') {
+        // Turbo Dolphin Jet Skimmer
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(34, 0);
+        ctx.lineTo(4, -13);
+        ctx.lineTo(-22, -11);
+        ctx.lineTo(-16, 0);
+        ctx.lineTo(-22, 11);
+        ctx.lineTo(4, 13);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (design === 'carrier') {
+        // Colossal Balloon Carrier Flat-Top
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(-28, -20, 56, 40, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(-20, 0);
+        ctx.lineTo(22, 0);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#1e293b';
+      } else if (design === 'nautilus') {
+        // Sleek Brass-Fin Skimmer Sub
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.ellipse(2, 0, 26, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(-8, -12);
+        ctx.lineTo(-18, -20);
+        ctx.lineTo(-14, -10);
+        ctx.moveTo(-8, 12);
+        ctx.lineTo(-18, 20);
+        ctx.lineTo(-14, 10);
+        ctx.fill();
+        ctx.stroke();
+      } else if (design === 'dragon_junk') {
+        // Ribbed-Sail Festival Dragon Ship
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(32, 0);
+        ctx.lineTo(14, -16);
+        ctx.lineTo(-24, -16);
+        ctx.lineTo(-30, -22);
+        ctx.lineTo(-24, 0);
+        ctx.lineTo(-30, 22);
+        ctx.lineTo(-24, 16);
+        ctx.lineTo(14, 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Classic Origami Paper Boat Sloop
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(28, 0);
+        ctx.lineTo(8, -15);
+        ctx.lineTo(-22, -13);
+        ctx.lineTo(-18, 0);
+        ctx.lineTo(-22, 13);
+        ctx.lineTo(8, 15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Crisp White Origami Sail / Cabin Fold
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(14, 0);
+      ctx.lineTo(-6, -12);
+      ctx.lineTo(-2, 0);
+      ctx.lineTo(-6, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Paint Splashes on Hull
+      splashes.forEach(sp => {
+        ctx.fillStyle = sp.color;
+        ctx.beginPath();
+        ctx.arc(sp.dx, sp.dy, sp.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.restore();
+    }
+
+    function drawSingleBalloonShape(bx, by, bColor, skin = 'round') {
+      const activeTheme = saveProgress.selectedTheme || 'origami';
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.fillStyle = bColor;
+
+      if (activeTheme === 'plush') {
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([3, 2.5]);
+        ctx.lineJoin = 'round';
+      } else if (activeTheme === 'neon') {
+        ctx.shadowColor = bColor;
+        ctx.shadowBlur = 10;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2;
+      } else if (activeTheme === 'watercolor') {
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.4;
+      } else if (activeTheme === 'blueprint') {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2;
+        ctx.fillStyle = '#0369a1';
+      } else if (activeTheme === 'gold_foil') {
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 2.6;
+      } else if (activeTheme === 'candy_pop') {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.6;
+      } else {
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.6;
+      }
+
+      if (activeTheme === 'pixel') {
+        ctx.fillRect(-7, -8, 14, 16);
+        ctx.strokeRect(-7, -8, 14, 16);
+        ctx.fillStyle = 'rgba(255,255,255,0.6)';
+        ctx.fillRect(-4, -5, 4, 4);
+        ctx.restore();
+        return;
+      }
+
+      if (skin === 'heart') {
+        ctx.beginPath();
+        ctx.moveTo(0, 8);
+        ctx.bezierCurveTo(-11, 1, -11, -9, -4, -9);
+        ctx.bezierCurveTo(-1, -9, 0, -6, 0, -5);
+        ctx.bezierCurveTo(0, -6, 1, -9, 4, -9);
+        ctx.bezierCurveTo(11, -9, 11, 1, 0, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'star') {
+        drawStarShape(0, 0, 5, 10, 4.8, bColor);
+      } else if (skin === 'cloud') {
+        ctx.beginPath();
+        ctx.arc(-4, 2, 5, 0, Math.PI * 2);
+        ctx.arc(4, 2, 5, 0, Math.PI * 2);
+        ctx.arc(0, -3, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'kitty') {
+        ctx.beginPath();
+        ctx.arc(0, 1, 7.5, 0, Math.PI * 2);
+        ctx.moveTo(-7, -2);
+        ctx.lineTo(-6, -10);
+        ctx.lineTo(-1, -5);
+        ctx.moveTo(7, -2);
+        ctx.lineTo(6, -10);
+        ctx.lineTo(1, -5);
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'crown') {
+        ctx.beginPath();
+        ctx.moveTo(-8, 7);
+        ctx.lineTo(-8, -5);
+        ctx.lineTo(-3, 0);
+        ctx.lineTo(0, -8);
+        ctx.lineTo(3, 0);
+        ctx.lineTo(8, -5);
+        ctx.lineTo(8, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'moon') {
+        ctx.beginPath();
+        ctx.arc(1, 0, 8.5, 0.45 * Math.PI, 1.55 * Math.PI);
+        ctx.quadraticCurveTo(-2, 0, 1, 8.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'diamond') {
+        ctx.beginPath();
+        ctx.moveTo(0, -9.5);
+        ctx.lineTo(8, 0);
+        ctx.lineTo(0, 9.5);
+        ctx.lineTo(-8, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'butterfly') {
+        ctx.beginPath();
+        ctx.ellipse(-4.5, -2.5, 4.5, 6, -0.35, 0, Math.PI * 2);
+        ctx.ellipse(4.5, -2.5, 4.5, 6, 0.35, 0, Math.PI * 2);
+        ctx.ellipse(-3.5, 4, 3.5, 4, 0.3, 0, Math.PI * 2);
+        ctx.ellipse(3.5, 4, 3.5, 4, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (skin === 'rocket') {
+        ctx.beginPath();
+        ctx.moveTo(0, -10);
+        ctx.lineTo(5, -2);
+        ctx.lineTo(5, 6);
+        ctx.lineTo(8, 9);
+        ctx.lineTo(-8, 9);
+        ctx.lineTo(-5, 6);
+        ctx.lineTo(-5, -2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 7.5, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.beginPath();
+        ctx.arc(-2.5, -3, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawPlaneBalloons(x, y, balloons, skin = 'round') {
+      if (!balloons || balloons.length === 0) return;
+      const total = balloons.length;
+      const spacing = total > 4 ? 11 : 14;
+      const startX = -((total - 1) * spacing) / 2;
+
+      balloons.forEach((bColor, idx) => {
+        const bx = x + startX + idx * spacing;
+        const by = y - 28 - (idx % 2) * 4 + Math.sin(Date.now() / 220 + idx) * 2.5;
+
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x, y - 6);
+        ctx.quadraticCurveTo(bx, y - 18, bx, by + 7);
+        ctx.stroke();
+
+        drawSingleBalloonShape(bx, by, bColor, skin);
+      });
+    }
+
+    function drawParachute(chute) {
+      ctx.save();
+      ctx.translate(chute.x, chute.y);
+      ctx.globalAlpha = Math.min(1, chute.life);
+
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-18, -24);
+      ctx.lineTo(0, 4);
+      ctx.moveTo(18, -24);
+      ctx.lineTo(0, 4);
+      ctx.moveTo(0, -26);
+      ctx.lineTo(0, 4);
+      ctx.stroke();
+
+      ctx.fillStyle = chute.color;
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, -24, 20, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(12, 8);
+      ctx.lineTo(-10, -2);
+      ctx.lineTo(-6, 8);
+      ctx.lineTo(-10, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawSeaLifebuoy(chute) {
+      ctx.save();
+      ctx.translate(chute.x, chute.y);
+      ctx.globalAlpha = Math.min(1, chute.life);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = chute.color;
+      for (let q = 0; q < 4; q++) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, 19, q * Math.PI / 2 - 0.3, q * Math.PI / 2 + 0.3);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawOrigamiTank(x, y, angle, color, scale = 1, wobble = 0, splashes = [], design = 'scout', rollScaleY = 1) {
+      const activeTheme = saveProgress.selectedTheme || 'origami';
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      const bounce = rollScaleY * (1 + Math.sin(wobble * 1.5) * 0.04);
+      ctx.scale(scale, scale * bounce);
+
+      // Ground Shadow
+      ctx.fillStyle = activeTheme === 'neon' ? 'rgba(163, 230, 53, 0.25)' : 'rgba(15, 23, 42, 0.16)';
+      ctx.beginPath();
+      ctx.roundRect(-22, -16, 44, 34, 8);
+      ctx.fill();
+
+      if (activeTheme === 'plush') {
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([4, 3]);
+        ctx.lineJoin = 'round';
+      } else if (activeTheme === 'neon') {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 14;
+        ctx.strokeStyle = '#a3e635';
+        ctx.lineWidth = 2.8;
+      } else if (activeTheme === 'watercolor') {
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.6;
+      } else if (activeTheme === 'blueprint') {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.6;
+        color = '#0284c7';
+      } else if (activeTheme === 'gold_foil') {
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 10;
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 3.2;
+      } else if (activeTheme === 'candy_pop') {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3.4;
+      } else {
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 2.4;
+      }
+
+      if (activeTheme === 'pixel') {
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(-22, -19, 44, 7);
+        ctx.fillRect(-22, 12, 44, 7);
+        ctx.fillStyle = color;
+        ctx.fillRect(-18, -12, 36, 24);
+        ctx.strokeRect(-18, -12, 36, 24);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(4, -5, 22, 10);
+        ctx.strokeRect(4, -5, 22, 10);
+        ctx.restore();
+        return;
+      }
+
+      // Tank Treads / Wheels
+      ctx.fillStyle = design === 'hovertank' ? '#38bdf8' : '#334155';
+      if (design === 'solar_spider') {
+        // Multi-legged Origami Walker Legs
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 3.2;
+        [-12, 0, 12].forEach(lx => {
+          ctx.beginPath();
+          ctx.moveTo(lx, -12);
+          ctx.lineTo(lx - 4, -22);
+          ctx.moveTo(lx, 12);
+          ctx.lineTo(lx - 4, 22);
+          ctx.stroke();
+        });
+      } else {
+        ctx.beginPath();
+        ctx.roundRect(-22, -19, 44, 7, 3);
+        ctx.roundRect(-22, 12, 44, 7, 3);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Main Armored Paper Hull
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      if (design === 'mammoth' || design === 'goliath' || design === 'behemoth') {
+        ctx.roundRect(-24, -15, 48, 30, 6);
+      } else if (design === 'buggy' || design === 'interceptor') {
+        ctx.moveTo(24, 0);
+        ctx.lineTo(6, -13);
+        ctx.lineTo(-22, -13);
+        ctx.lineTo(-22, 13);
+        ctx.lineTo(6, 13);
+        ctx.closePath();
+      } else if (design === 'drill_mole') {
+        ctx.moveTo(30, 0);
+        ctx.lineTo(8, -14);
+        ctx.lineTo(-22, -14);
+        ctx.lineTo(-22, 14);
+        ctx.lineTo(8, 14);
+        ctx.closePath();
+      } else if (design === 'solar_spider') {
+        ctx.arc(0, 0, 16, 0, Math.PI * 2);
+      } else {
+        ctx.roundRect(-20, -13, 40, 26, 5);
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      // Paint Bubble Cannon Barrel(s)
+      ctx.fillStyle = '#ffffff';
+      if (design === 'twin_turret' || design === 'goliath' || design === 'behemoth') {
+        ctx.fillRect(6, -8, 22, 5);
+        ctx.strokeRect(6, -8, 22, 5);
+        ctx.fillRect(6, 3, 22, 5);
+        ctx.strokeRect(6, 3, 22, 5);
+      } else {
+        ctx.fillRect(6, -4, 22, 8);
+        ctx.strokeRect(6, -4, 22, 8);
+      }
+
+      // Turret Dome
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(-2, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      splashes.forEach(sp => {
+        ctx.fillStyle = sp.color;
+        ctx.beginPath();
+        ctx.arc(sp.dx, sp.dy, sp.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.restore();
+    }
+
+    function drawPitStopFlag(chute) {
+      ctx.save();
+      ctx.translate(chute.x, chute.y);
+      ctx.globalAlpha = Math.min(1, chute.life);
+
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, 16);
+      ctx.lineTo(0, -24);
+      ctx.stroke();
+
+      ctx.fillStyle = chute.color;
+      ctx.beginPath();
+      ctx.moveTo(0, -24);
+      ctx.lineTo(22, -16);
+      ctx.lineTo(0, -8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawStarShape(cx, cy, spikes, outerRadius, innerRadius, color) {
+      let rot = (Math.PI / 2) * 3;
+      let x = cx;
+      let y = cy;
+      const step = Math.PI / spikes;
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - outerRadius);
+      for (let i = 0; i < spikes; i++) {
+        x = cx + Math.cos(rot) * outerRadius;
+        y = cy + Math.sin(rot) * outerRadius;
+        ctx.lineTo(x, y);
+        rot += step;
+
+        x = cx + Math.cos(rot) * innerRadius;
+        y = cy + Math.sin(rot) * innerRadius;
+        ctx.lineTo(x, y);
+        rot += step;
+      }
+      ctx.lineTo(cx, cy - outerRadius);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#1e293b';
+      ctx.stroke();
+    }
+
+    function drawCloud(x, y, scale, alpha) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 34, 0, Math.PI * 2);
+      ctx.arc(28, 6, 26, 0, Math.PI * 2);
+      ctx.arc(-28, 8, 24, 0, Math.PI * 2);
+      ctx.arc(12, -16, 25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawSeaRipple(x, y, scale, alpha) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(-16, 0, 16, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(16, 0, 16, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawMeadowFlowers(x, y, scale, alpha) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = alpha;
+      const offsets = [[-16, -8, '#ffffff'], [14, 6, '#fef08a'], [0, -14, '#fbcfe8']];
+      offsets.forEach(([fx, fy, col]) => {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(fx, fy, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    function drawFloatingIsland(isl) {
+      ctx.save();
+      ctx.translate(isl.x, isl.y);
+
+      ctx.fillStyle = '#d97706';
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-isl.size, 0);
+      ctx.lineTo(isl.size, 0);
+      ctx.lineTo(isl.size * 0.45, isl.size * 0.78);
+      ctx.lineTo(-isl.size * 0.25, isl.size * 0.92);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isl.hue;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, isl.size, isl.size * 0.26, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath();
+      ctx.moveTo(-14, -4);
+      ctx.lineTo(0, -34);
+      ctx.lineTo(14, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawSeaAtoll(isl) {
+      ctx.save();
+      ctx.translate(isl.x, isl.y);
+
+      ctx.fillStyle = 'rgba(153, 246, 228, 0.5)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, isl.size * 1.25, isl.size * 0.78, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fde68a';
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, isl.size * 0.92, isl.size * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#4ade80';
+      ctx.beginPath();
+      ctx.ellipse(0, -2, isl.size * 0.52, isl.size * 0.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawEdgeIndicators(camX, camY) {
+      if (state.gameMode === 'adventure') {
+        state.adventureBeacons.forEach(beacon => {
+          if (beacon.collected) return;
+          const sx = beacon.x - camX;
+          const sy = beacon.y - camY;
+          const margin = 36;
+          if (sx < margin || sx > width - margin || sy < margin || sy > height - margin) {
+            const cx = Math.max(margin, Math.min(width - margin, sx));
+            const cy = Math.max(margin, Math.min(height - margin, sy));
+            const ang = Math.atan2(beacon.y - player.y, beacon.x - player.x);
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(ang);
+            ctx.fillStyle = '#10b981';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(13, 0);
+            ctx.lineTo(-8, -9);
+            ctx.lineTo(-4, 0);
+            ctx.lineTo(-8, 9);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+        });
+      }
+
+      rivals.forEach(r => {
+        const sx = r.x - camX;
+        const sy = r.y - camY;
+        const margin = 36;
+        if (sx < margin || sx > width - margin || sy < margin || sy > height - margin) {
+          const cx = Math.max(margin, Math.min(width - margin, sx));
+          const cy = Math.max(margin, Math.min(height - margin, sy));
+          const ang = Math.atan2(r.y - player.y, r.x - player.x);
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(ang);
+          ctx.fillStyle = r.color;
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(12, 0);
+          ctx.lineTo(-8, -8);
+          ctx.lineTo(-4, 0);
+          ctx.lineTo(-8, 8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+    }
+
+    // --- 9. EVENT LISTENERS (KEYBOARD, MOUSE, TOUCH, UI) ---
+    function updateSteeringUI() {
+      const iconEl = document.getElementById('steerModeIcon');
+      const labelEl = document.getElementById('steerModeLabel');
+      const hintEl = document.getElementById('hintSteerText');
+      if (iconEl && labelEl) {
+        if (state.mouseSteer) {
+          iconEl.textContent = '🖱️';
+          labelEl.textContent = 'Mouse Steer';
+        } else {
+          iconEl.textContent = '⌨️';
+          labelEl.textContent = 'Key Steer';
+        }
+      }
+      if (hintEl) {
+        hintEl.innerHTML = state.mouseSteer
+          ? '🖱️ <b>Steer:</b> Mouse (Press <b>A/D</b> or <b>M</b> for Keys)'
+          : '⌨️ <b>Steer:</b> A/D or Arrows (Press <b>M</b> for Mouse)';
+      }
+    }
+
+    function toggleSteeringMode(forceValue = null, showToast = true) {
+      const nextVal = forceValue !== null ? forceValue : !state.mouseSteer;
+      if (state.mouseSteer === nextVal) return;
+      state.mouseSteer = nextVal;
+      saveProgress.mouseSteer = nextVal;
+      persistProgress();
+      updateSteeringUI();
+      if (showToast && state.mode === 'PLAYING') {
+        showBanner(nextVal ? '🖱️ MOUSE STEERING ON' : '⌨️ KEYBOARD STEERING ON');
+      }
+    }
+
+    window.addEventListener('keydown', e => {
+      if (e.code === 'KeyM' || e.code === 'Tab') {
+        if (state.mode === 'PLAYING') {
+          e.preventDefault();
+          toggleSteeringMode();
+          return;
+        }
+      }
+      input.keys[e.code] = true;
+      if ((e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD') && state.mode === 'PLAYING') {
+        toggleSteeringMode(false, false);
+      }
+      if (e.code === 'Space' && state.mode === 'PLAYING') {
+        e.preventDefault();
+        firePlayerBubble();
+      }
+      if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && state.mode === 'PLAYING') {
+        triggerBarrelRoll();
+      }
+    });
+
+    window.addEventListener('keyup', e => {
+      input.keys[e.code] = false;
+    });
+
+    canvas.addEventListener('mousemove', e => {
+      input.mouseX = e.clientX;
+      input.mouseY = e.clientY;
+    });
+
+    canvas.addEventListener('mousedown', e => {
+      if (state.mode !== 'PLAYING') return;
+      if (e.button === 0) {
+        input.mouseDown = true;
+        firePlayerBubble();
+      } else if (e.button === 2) {
+        triggerBarrelRoll();
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      input.mouseDown = false;
+    });
+
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+    // Mobile Virtual Joystick
+    const joyArea = document.getElementById('touchJoystickArea');
+    const joyKnob = document.getElementById('touchJoystickKnob');
+
+    joyArea.addEventListener('touchstart', e => {
+      e.preventDefault();
+      input.joyActive = true;
+      handleJoystickMove(e.touches[0]);
+    }, { passive: false });
+
+    joyArea.addEventListener('touchmove', e => {
+      e.preventDefault();
+      if (input.joyActive) handleJoystickMove(e.touches[0]);
+    }, { passive: false });
+
+    joyArea.addEventListener('touchend', () => {
+      input.joyActive = false;
+      input.joyStrength = 0;
+      joyKnob.style.transform = 'translate(0px, 0px)';
+    });
+
+    function handleJoystickMove(touch) {
+      const rect = joyArea.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      const dx = touch.clientX - centerX;
+      const dy = touch.clientY - centerY;
+      const maxDist = rect.width / 2 - 16;
+      const dist = Math.min(maxDist, Math.hypot(dx, dy));
+      const ang = Math.atan2(dy, dx);
+
+      input.joyAngle = ang;
+      input.joyStrength = dist / maxDist;
+      joyKnob.style.transform = `translate(${Math.cos(ang) * dist}px, ${Math.sin(ang) * dist}px)`;
+    }
+
+    document.getElementById('btnTouchFire').addEventListener('touchstart', e => {
+      e.preventDefault();
+      firePlayerBubble();
+    }, { passive: false });
+
+    // Game Mode Switchers (Endless vs Levels vs Adventure)
+    document.getElementById('btnGameModeEndless').addEventListener('click', () => setGameMode('endless'));
+    document.getElementById('btnGameModeLevels').addEventListener('click', () => setGameMode('levels'));
+    document.getElementById('btnGameModeAdventure').addEventListener('click', () => setGameMode('adventure'));
+
+    // Craft Mode Switchers (Air vs Sea vs Land)
+    document.getElementById('btnModeAir').addEventListener('click', () => setCraftMode('air'));
+    document.getElementById('btnModeSea').addEventListener('click', () => setCraftMode('sea'));
+    document.getElementById('btnModeLand').addEventListener('click', () => setCraftMode('land'));
+
+    // Shop Tabs
+    document.querySelectorAll('.shop-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeShopTab = btn.dataset.tab;
+        renderStarShop();
+      });
+    });
+
+    // Bottom-Right Quests & Achievements Widget Controls
+    function setQuestPanelOpen(isOpen) {
+      saveProgress.questPanelOpen = isOpen;
+      const panel = document.getElementById('questPanel');
+      if (panel) {
+        if (isOpen) panel.classList.remove('hidden');
+        else panel.classList.add('hidden');
+      }
+      persistProgress();
+    }
+
+    document.getElementById('btnToggleQuests').addEventListener('click', () => {
+      const panel = document.getElementById('questPanel');
+      setQuestPanelOpen(panel.classList.contains('hidden'));
+      renderQuestWidget();
+    });
+
+    document.getElementById('btnCloseQuestPanel').addEventListener('click', () => {
+      setQuestPanelOpen(false);
+    });
+
+    document.querySelectorAll('.qtab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        saveProgress.activeQuestTab = btn.dataset.qtab;
+        persistProgress();
+        renderQuestWidget();
+      });
+    });
+
+    // Save automatically if user collapses/hides/switches tabs or reloads
+    document.addEventListener('visibilitychange', () => {
+      persistProgress();
+    });
+    window.addEventListener('pagehide', () => {
+      persistProgress();
+    });
+    window.addEventListener('blur', () => {
+      persistProgress();
+    });
+    document.addEventListener('freeze', () => {
+      persistProgress();
+    });
+    window.addEventListener('beforeunload', () => {
+      persistProgress();
+    });
+
+    // Menu & HUD Buttons
+    document.getElementById('btnStartGame').addEventListener('click', () => startGame(null));
+    document.getElementById('btnRestartGame').addEventListener('click', () => startGame(null));
+    document.getElementById('btnChangeGlider').addEventListener('click', () => {
+      saveProgress.activeSession = null;
+      persistProgress();
+      state.mode = 'START';
+      document.getElementById('gameOverScreen').classList.add('hidden');
+      document.getElementById('startScreen').classList.remove('hidden');
+      renderStarShop();
+    });
+
+    document.getElementById('btnSteerToggle').addEventListener('click', () => {
+      toggleSteeringMode();
+    });
+
+    document.getElementById('btnMute').addEventListener('click', () => {
+      const isMuted = sfx.toggleMute();
+      document.getElementById('iconSoundOn').classList.toggle('hidden', isMuted);
+      document.getElementById('iconSoundOff').classList.toggle('hidden', !isMuted);
+    });
+
+    // --- 10. ANIMATION LOOP & BOOTSTRAP ---
+    function gameLoop(timestamp) {
+      if (!state.lastTime) state.lastTime = timestamp;
+      const dt = Math.min(0.05, (timestamp - state.lastTime) / 1000);
+      state.lastTime = timestamp;
+
+      update(dt);
+      render();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    window.onload = function () {
+      initEnvironment();
+      setGameMode(saveProgress.gameMode || 'endless');
+      renderStarShop();
+      renderQuestWidget();
+      updateSteeringUI();
+      if (saveProgress.questPanelOpen) {
+        document.getElementById('questPanel').classList.remove('hidden');
+      }
+      if (saveProgress.activeSession) {
+        const savedRun = saveProgress.activeSession;
+        if (savedRun.craftMode) setCraftMode(savedRun.craftMode);
+        startGame(savedRun);
+      }
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
